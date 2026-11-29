@@ -328,3 +328,5 @@ Seen as drawings (not in the game): the fist and the weapon hands do not match. 
 **Done 2026-11-28:** teaching story quests (round 136), unseen crimes (round 137). Open from the player run: sailing readouts show on foot; portraits alike; faint message log; no controls page.
 
 **Done 2026-11-29:** on-foot readouts, controls page, readable log (round 138). Open: portraits alike; "Trade" button at guard station and Warden.
+
+**Done 2026-11-29:** distinct wanted faces, named counter buttons, dive window clear of the log (round 139).

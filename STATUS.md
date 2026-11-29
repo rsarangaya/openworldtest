@@ -1232,3 +1232,9 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - The message log sits top right under the wind, each line on its own backing, clear of the weapon hand, and holds 8 lines (was 6). Tall boxes now scroll.
 - Tested: 264 tests pass; seen in Chrome on foot, at sea and in the pause menu. Build 458.4 kB (179.2 kB gzipped).
 - Still open: wanted portraits all look alike; guard station and Warden dialogs end with a "Trade" button.
+
+## Round 139 (2026-11-29): distinct wanted faces (asked by the user)
+- Wanted people have their own look (`personSpec('outlaw', number)`): headwear, beard, eye patch or scar, skin, hair and coat vary by their number on the list, the same on the poster and in the world.
+- The button into a counter names it: Guard business, About the ram, See the weapons, See the ships.
+- The diver's window moved to the left, so it no longer covers the message log (missed in round 138).
+- Tested: 264 tests pass; Chrome: four posters differ, guard button reads right, dive window on the left. The Warden's, smith's and shipwright's buttons were not opened in the browser. Build 459.5 kB (179.6 kB gzipped).

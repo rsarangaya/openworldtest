@@ -319,6 +319,7 @@ const V_SKIN = [[0.95, 0.82, 0.72], [0.9, 0.74, 0.62], [0.84, 0.66, 0.52]], V_HA
 const V_FUR = [[0.62, 0.52, 0.4], [0.36, 0.27, 0.2], [0.56, 0.56, 0.6], [0.78, 0.72, 0.62]];
 const V_CLOTH = [[0.5, 0.18, 0.15], [0.2, 0.32, 0.5], [0.36, 0.3, 0.2], [0.3, 0.4, 0.28], [0.5, 0.4, 0.22], [0.28, 0.24, 0.3]], V_SHIELD = [[0.7, 0.18, 0.15], [0.9, 0.75, 0.25], [0.2, 0.35, 0.6], [0.86, 0.84, 0.78], [0.15, 0.4, 0.25]];
 const O_CLOTH = [[0.95, 0.93, 0.86], [0.92, 0.88, 0.78], [0.7, 0.28, 0.22], [0.3, 0.38, 0.6]], O_TRIM = ['#b83a2a', '#d8b040', '#2f4f8a'];
+const OUT_CLOTH = [[0.45, 0.2, 0.18], [0.24, 0.24, 0.28], [0.3, 0.36, 0.24], [0.46, 0.34, 0.18], [0.24, 0.3, 0.44]];
 const VEST = [[0.52, 0.16, 0.2], [0.2, 0.3, 0.52], [0.26, 0.4, 0.24], [0.42, 0.3, 0.5]]; // a trader's waistcoat
 const A_CLOTH = [[0.94, 0.93, 0.88], [0.86, 0.45, 0.4], [0.86, 0.68, 0.26], [0.22, 0.28, 0.56]];
 const A_SCALE = [[0.36, 0.76, 0.64], [0.38, 0.64, 0.84], [0.6, 0.84, 0.68], [0.32, 0.64, 0.7]], A_FIN = [[0.92, 0.45, 0.34], [0.95, 0.76, 0.28], [0.34, 0.8, 0.84], [0.72, 0.4, 0.76]]; // sea-folk: scaled skin and fin colours
@@ -329,6 +330,11 @@ export function personSpec(kind, seed, theme = 'terra') {
   if (theme === 'atlantis' && kind !== 'player') { const q = rngFor(seed, kind.length * 31 + 5); P.atl = true; P.skin = A_SCALE[(q() * 4) | 0]; P.fin = A_FIN[(q() * 4) | 0]; P.hair = P.fin; if (kind !== 'guard' && kind !== 'warden') P.cloth = pick(q, A_CLOTH); P.pants = P.skin; P.extra = 3; } // Atlanteans are half fish: scales, fins for hair and ears, gills, big round eyes, webbed feet
   if (theme === 'olympus' && kind !== 'player') { const q = rngFor(seed, kind.length * 37 + 9); P.oly = true; P.skin = SKIN[1 + ((q() * 2) | 0)]; P.hair = HAIRC[[0, 1, 2][(q() * 3) | 0]]; if (kind !== 'guard' && kind !== 'warden') P.cloth = pick(q, O_CLOTH); P.trim = pick(q, O_TRIM); P.pants = P.cloth; P.laurel = kind !== 'guard' && q() < 0.4; } // Olympians: a chiton with a coloured hem, sandals, some with a laurel wreath
   if (kind === 'child') { P.hair = P.vik ? V_HAIR[seed % 3] : HAIRC[1 + (seed % 2)]; P.extra = 3; P.helm = P.horns = P.hasShield = P.beard = false; P.axe = null; }
+  if (kind === 'outlaw') { // a wanted person: `seed` is their number on the list, so the faces pinned side by side never match
+    const n = seed % 16; P.hat = n % 4; P.face = (n + (n >> 2)) % 4; P.extra = P.face === 0 || P.face === 3 ? 0 : 3; P.style = n % 8 < 4 ? 0 : 2; P.beard = P.extra === 0; P.braids = P.helm = P.horns = P.hasShield = false; P.axe = null;
+    if (!P.atl) { P.skin = (P.vik ? V_SKIN : SKIN)[(n * 3) % (P.vik ? 3 : 4)]; P.hair = HAIRC[(n * 5) % 6]; }
+    P.cloth = OUT_CLOTH[n % 5];
+  }
   if (kind === 'player') { P.skin = SKIN[1]; P.hair = HAIRC[1]; P.style = 0; P.extra = 3; P.pants = [0.22, 0.24, 0.3]; }
   return P;
 }
@@ -407,7 +413,12 @@ export function paintPerson(g, P, dir, fr) {
   if (K !== 'warden' && (vik || (K !== 'sailor' && K !== 'merchant' && P.style !== 3))) cap(P.style === 2 ? 0.08 : 0);
   if (back) cel(g, ell(0, hy + 0.0, 0.38, 0.4), hair, { lw: 0.07 });
   // headwear
-  if (vik && K === 'merchant') { cel(g, (p) => { p.moveTo(-0.38, hy - 0.16); p.bezierCurveTo(-0.4, hy - 0.74, 0.4, hy - 0.74, 0.38, hy - 0.16); p.closePath(); }, [0.5, 0.18, 0.15], { lw: 0.07 }); cel(g, rr(-0.46, hy - 0.3, 0.92, 0.2, 0.09), P.fur, { lw: 0.06 }); } // a fur-trimmed cap
+  if (K === 'outlaw') { // headwear by number: bare-headed, a headscarf, a hood, a slouch hat
+    if (P.hat === 1) { cel(g, (p) => { p.moveTo(-0.43, hy - 0.12); p.bezierCurveTo(-0.44, hy - 0.64, 0.44, hy - 0.64, 0.43, hy - 0.12); p.closePath(); }, [0.66, 0.2, 0.16], { lw: 0.07 }); if (front) line(g, 0.38, hy - 0.16, 0.6, hy + 0.12, 0.1, '#9c3028'); }
+    else if (P.hat === 2) cel(g, (p) => { p.moveTo(-0.5, hy + 0.3); p.bezierCurveTo(-0.56, hy - 0.78, 0.56, hy - 0.78, 0.5, hy + 0.3); if (!back) { p.lineTo(0.36, hy + 0.3); p.bezierCurveTo(0.4, hy - 0.4, -0.4, hy - 0.4, -0.36, hy + 0.3); } p.closePath(); }, [0.2, 0.22, 0.24], { lw: 0.07 });
+    else if (P.hat === 3) { cel(g, ell(0, hy - 0.28, 0.66, 0.15), [0.2, 0.16, 0.12], { lw: 0.07 }); cel(g, rr(-0.34, hy - 0.58, 0.68, 0.34, 0.1), [0.24, 0.19, 0.14], { lw: 0.07 }); }
+  }
+  else if (vik && K === 'merchant') { cel(g, (p) => { p.moveTo(-0.38, hy - 0.16); p.bezierCurveTo(-0.4, hy - 0.74, 0.4, hy - 0.74, 0.38, hy - 0.16); p.closePath(); }, [0.5, 0.18, 0.15], { lw: 0.07 }); cel(g, rr(-0.46, hy - 0.3, 0.92, 0.2, 0.09), P.fur, { lw: 0.06 }); } // a fur-trimmed cap
   else if (vik && K === 'sailor') { /* bare-headed or helmeted */ }
   else if (K === 'merchant') { cel(g, ell(0, hy - 0.28, 0.62, 0.15), [0.3, 0.22, 0.16], { lw: 0.07 }); cel(g, rr(-0.34, hy - 0.62, 0.68, 0.4, 0.14), [0.34, 0.25, 0.18], { lw: 0.07 }); line(g, -0.32, hy - 0.34, 0.32, hy - 0.34, 0.07, '#8a3a2a'); }
   else if (K === 'tavern' && P.style !== 3) line(g, -0.36, hy - 0.2, 0.36, hy - 0.2, 0.08, '#d9d4c4');
@@ -425,6 +436,11 @@ export function paintPerson(g, P, dir, fr) {
   else if (K === 'player') cel(g, rr(-0.38, hy - 0.46, 0.76, 0.26, 0.1), dark(cl, 0.2), { lw: 0.07 });
   else if (P.extra === 0) cel(g, (p) => { p.moveTo(-0.45, hy + 0.2); p.bezierCurveTo(-0.55, hy - 0.7, 0.55, hy - 0.7, 0.45, hy + 0.2); p.lineTo(0.3, hy + 0.05); p.bezierCurveTo(0.3, hy - 0.3, -0.3, hy - 0.3, -0.3, hy + 0.05); p.closePath(); }, dark(cl, 0.1), { lw: 0.07 }); // hood
   } // end of the human head
+  if (K === 'outlaw' && !back) { // a patch over one eye, or an old cut down the cheek
+    const ex = front ? 0.14 : 0.2;
+    if (P.face === 1 || P.face === 3) { line(g, front ? -0.36 : -0.3, hy - 0.2, front ? 0.36 : 0.34, hy + 0.1, 0.05, '#07080c'); fillPath(g, ell(ex, hy + 0.04, 0.11, 0.11), '#07080c'); }
+    else if (P.face === 2) line(g, front ? -0.27 : 0.04, hy - 0.04, front ? -0.1 : 0.2, hy + 0.34, 0.06, '#8a2a24');
+  }
   if (P.oly) { const wd = front || back ? 0.52 : 0.4; line(g, -wd, -0.55, wd, -0.55, 0.12, P.trim); line(g, -wd * 0.8, -1.25, wd * 0.8, -1.25, 0.07, '#d8b040'); if (P.laurel) for (const sx of [-1, 1]) fillPath(g, ell(sx * 0.3, hy - 0.2, 0.12, 0.06, sx * 0.5), '#5d8a3a'); } // the chiton's hem, a gold girdle, a laurel wreath
   if (P.vik) { // Asgardian gear over the shared body: fur collar, braids, helmet with horns, a round shield on the left arm
     if (back && K !== 'child') cel(g, poly(-0.66, -2.05, 0.66, -2.05, 0.9, -0.34, 0.45, -0.5, 0, -0.26, -0.45, -0.5, -0.9, -0.34), P.fur, { lw: 0.08 }); // the cloak, seen from behind

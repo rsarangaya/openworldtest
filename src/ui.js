@@ -187,7 +187,7 @@ export function createUI() {
     const close = () => { on('panel', false); ctx.onClose?.(); };
     const head = `<div class=npc>${esc(res.npc.name)} · ${esc(res.npc.role || res.npc.kind)}</div>`;
     const talk = () => {
-      el.innerHTML = `<div class=box>${head}<p>${esc(res.lines[i])}</p><button id=pN>${i < res.lines.length - 1 ? 'Continue' : res.panel === 'hamlet' ? 'Trade and talk' : res.panel ? 'Trade' : 'Farewell'}</button></div>`;
+      el.innerHTML = `<div class=box>${head}<p>${esc(res.lines[i])}</p><button id=pN>${i < res.lines.length - 1 ? 'Continue' : res.panel === 'hamlet' ? 'Trade and talk' : res.panel ? ({ guard: 'Guard business', warden: 'About the ram', arms: 'See the weapons', shipyard: 'See the ships' }[res.panel] || 'Trade') : 'Farewell'}</button></div>`;
       $('pN').onclick = () => { if (++i < res.lines.length) talk(); else if (res.panel === 'hamlet') hamlet(); else if (res.panel) shop(); else close(); };
     };
     const port = ctx.island?.port;
@@ -366,7 +366,7 @@ export function createUI() {
   const mug = new Map();
   const portrait = (s, w) => {
     const th = s.realm || 'terra', key = th + w.id; let u = mug.get(key); if (u) return u;
-    const B = PERSON_BOX, full = bake(B, 12, (g) => paintPerson(g, personSpec('sailor', (w.seed ?? w.i) % 16, th), 'down', 0)).c; if (!SOFT) quantize(full);
+    const B = PERSON_BOX, full = bake(B, 12, (g) => paintPerson(g, personSpec('outlaw', w.i % 16, th), 'down', 0)).c; if (!SOFT) quantize(full);
     const c = document.createElement('canvas'); c.width = full.width; c.height = Math.round(full.height * 0.5); c.getContext('2d').drawImage(full, 0, 0); mug.set(key, (u = c.toDataURL())); return u;
   };
   const poster = (s, w) => `<div class=poster><b>WANTED</b><img src="${portrait(s, w)}" alt=""><strong>${esc(w.name)}</strong><small>for ${esc(w.crime)}<br>${w.kind === 'ship' ? 'sails ' + esc(w.ship) : 'hiding near ' + esc(w.where)}</small><em>${w.reward} gold</em><small>${w.aliveOnly ? 'ALIVE only' : 'dead or alive'}</small></div>`;

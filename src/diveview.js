@@ -14,7 +14,7 @@ const GOLD = PAL[103], KR = (l) => c(13, l); // the kraken's red-purple and gold
 
 export function createDiveView() {
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;right:18px;top:96px;z-index:5;pointer-events:none;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px 8px;text-align:center;font-size:12px;color:var(--dim)';
+  box.style.cssText = 'position:fixed;left:18px;top:72px;z-index:5;pointer-events:none;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px 8px;text-align:center;font-size:12px;color:var(--dim)';
   box.innerHTML = '<div></div><canvas width=' + W + ' height=' + H + ' style="position:static;display:block;width:336px;height:192px;margin-top:4px;border:2px solid #07080c"></canvas>';
   document.body.appendChild(box);
   const cap = box.firstChild, cv = box.lastChild, g = cv.getContext('2d');
