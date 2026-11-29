@@ -1225,3 +1225,10 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - Tested (136 and 137): 263 tests pass (new `test/witness.test.mjs`). A scripted player walked, sailed and fought through the whole story from a new game with no teleporting: all 13 quests done in 14:46 of game time, Frostwatch leg 7 min, lowest hull 86, 1,299 gold at the Warden. Chrome (parts, with teleports): opening screen, quest log with skip, story delivery in the tavern, lesson wanted poster and man, an old save's quest, Asgard town; no console errors seen. Not checked: sound, real mouse play, the witness messages in the browser.
 - Build 457.0 kB (178.6 kB gzipped), up 6 kB.
 - Known, not fixed: the sailing readouts (speed, sails, heading, trim) stay on screen on foot; all wanted portraits look alike.
+
+## Round 138 (2026-11-29): readability (asked by the user)
+- Sailing readouts (hull, speed, sails, heading, trim, shot, crew) show only while sailing, not on foot.
+- The pause menu has a Controls page; the corner reminder at sea names the cannons and the grapple.
+- The message log sits top right under the wind, each line on its own backing, clear of the weapon hand, and holds 8 lines (was 6). Tall boxes now scroll.
+- Tested: 264 tests pass; seen in Chrome on foot, at sea and in the pause menu. Build 458.4 kB (179.2 kB gzipped).
+- Still open: wanted portraits all look alike; guard station and Warden dialogs end with a "Trade" button.

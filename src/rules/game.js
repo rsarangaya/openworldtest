@@ -78,7 +78,7 @@ function updateFx(s, dt) {
   }
   s.sinking = s.sinking.filter((k) => s.t - k.t0 < SINK_S);
 }
-export const say = (s, m) => { s.log.push(m); if (s.log.length > 6) s.log.shift(); };
+export const say = (s, m) => { s.log.push(m); if (s.log.length > 8) s.log.shift(); };
 
 export const nearbyIslands = (s, x, z, rad = 1) => {
   const cx = sectorOf(x), cz = sectorOf(z), out = [];

@@ -48,7 +48,7 @@ export function stepHydra(s, dt, say, puff) {
 // a player's shot at (b.x, b.z): true when it hit the hydra
 export function shotHydra(s, b) {
   const m = s.hydra; if (!m || Math.hypot(m.x - b.x, m.z - b.z) > HIT_R) return false;
-  m.hitT = s.t; const say = (t) => { s.log.push(t); if (s.log.length > 6) s.log.shift(); };
+  m.hitT = s.t; const say = (t) => { s.log.push(t); if (s.log.length > 8) s.log.shift(); };
   if (b.kind === 'fire') { m.burn = s.t + 6; if (m.stumps.length) { m.stumps = []; say('The fire sears the stumps: nothing will grow from them.'); } }
   if (!m.heads) return true; // only stumps left: fire seals them, the rest splashes off the body
   m.cut -= b.dmg * (MUL[b.kind] || 1);
