@@ -46,7 +46,7 @@ export const jobText = (s) => { const m = mercOf(s), j = m?.job; if (!j) return 
 // at a tavern with the company's agent: pay a finished job; returns the gold
 export function report(s, isl, say) {
   const m = mercOf(s), j = m?.job; if (!j || !agentsAt(isl).includes(m.co) || jobProgress(s) < j.n) return 0;
-  const was = rankOf(m.jobs)[0]; m.job = null; m.jobs++; s.gold += j.pay; s.score += j.pay; if (COMPANIES[m.co].lawful) addWorld(s, 2);
+  const was = rankOf(m.jobs)[0]; m.job = null; m.jobs++; s.gold += j.pay; if (COMPANIES[m.co].lawful) addWorld(s, 2);
   say(s, `The agent of ${COMPANIES[m.co].name} counts the sinkings: ${j.pay} gold.`); const now = rankOf(m.jobs)[0]; if (now !== was) say(s, `You are made ${now} of ${COMPANIES[m.co].name}.`); s.events?.push({ type: 'coin' }); return j.pay;
 }
 

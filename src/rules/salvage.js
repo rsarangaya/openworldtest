@@ -71,7 +71,7 @@ export function stepDive(s, dt, say, puff, danger, rough = 0, swim) {
   s.salvage[k] = n; if (hurt) s.diveRest = s.t + REST_S;
   const last = n >= DIVES, gold = (last ? BOX[0] + (hash(s.seed, 9170 + w.id.length + n) % (BOX[1] - BOX[0])) : 40 + (hash(s.seed, 9180 + n, w.x | 0) % 70)) >> (hurt ? 1 : 0);
   const room = Math.max(0, s.hold - cargoCount(s)), c = last || hurt ? 0 : Math.min(room, 1 + (hash(s.seed, 9190 + n, w.z | 0) % 2));
-  s.gold += gold; s.score += gold; if (c) s.cargo[w.good] = (s.cargo[w.good] || 0) + c;
+  s.gold += gold; if (c) s.cargo[w.good] = (s.cargo[w.good] || 0) + c;
   if (last) s.killsBy.wreck = (s.killsBy.wreck || 0) + 1;
   puff(s, 'splash', p.x + Math.cos(p.yaw + 1.57) * 3, 0.6, p.z + Math.sin(p.yaw + 1.57) * 3, 0.8, { sc: 1.6 });
   if (hurt) say(s, `Your diver comes up ${HURT[realm(s)] || HURT.terra}, clutching ${last ? `the ${name}'s strongbox` : 'a few coins'}. +${gold} gold.${last ? ' The wreck is stripped.' : ''} They need ${REST_S} s to recover before the next dive.`);
@@ -137,7 +137,7 @@ function endSwim(s, w, say, puff, gasp) {
   if (gasp) s.diveRest = s.t + REST_S;
   if (!any) { say(s, gasp ? `Out of air! The crew hauls you up the line, coughing, with nothing. You need ${REST_S} s before the next dive.` : `Back on deck with nothing from the ${name}: the haul is still down there.`); s.events.push({ type: 'splash' }); return; }
   const box = sw.box && !gasp; s.salvage[k] = box ? DIVES : Math.min(DIVES - 1, sw.n); // the strongbox dropped in a gasp stays down: she is not stripped yet
-  s.gold += gold; s.score += gold; if (crates) s.cargo[w.good] = (s.cargo[w.good] || 0) + crates;
+  s.gold += gold; if (crates) s.cargo[w.good] = (s.cargo[w.good] || 0) + crates;
   if (box) s.killsBy.wreck = (s.killsBy.wreck || 0) + 1;
   const left = DIVES - s.salvage[k], what = `${gold} gold${crates ? ` and ${crates} ${w.good}` : ''}`;
   say(s, gasp ? `Out of air! The crew hauls you up the line, coughing; you let go of ${sw.box ? 'the strongbox, ' : ''}${sw.crates ? 'the crates and ' : ''}half the coins. +${gold} gold. You need ${REST_S} s before the next dive.`

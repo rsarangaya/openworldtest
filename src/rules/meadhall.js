@@ -11,7 +11,7 @@ export const feastReady = (s) => s.t - (s.feastT ?? -1e9) >= FEAST_EVERY;
 export function feast(s) {
   if (!feastReady(s)) return 'The tables are bare. The next feast is laid in ' + Math.ceil((FEAST_EVERY - (s.t - s.feastT)) / 60) + ' min.';
   if (s.gold < FEAST_PRICE) return `A seat at the feast costs ${FEAST_PRICE} gold. You do not have it.`;
-  s.gold -= FEAST_PRICE; s.feastT = s.t; s.hp = s.maxHp; s.feasts = (s.feasts || 0) + 1; s.score = (s.score || 0) + 5;
+  s.gold -= FEAST_PRICE; s.feastT = s.t; s.hp = s.maxHp; s.feasts = (s.feasts || 0) + 1;
   const crew = s.crew || []; for (const c of crew) c.morale = Math.min(100, c.morale + 15);
   return `You eat roast pork and drink mead until the benches shake. Your wounds are forgotten${crew.length ? ' and your crew sing your name' : ''}.`;
 }

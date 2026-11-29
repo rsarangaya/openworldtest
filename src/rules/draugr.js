@@ -39,7 +39,7 @@ export function stepDraugr(s, dt, say, puff) {
   if (Math.hypot(p.x - d.x, p.z - d.z) > LEAVE_R) { for (const id of left) s.enemies.delete(id); s.draugr = null; if (left.length) say(s, 'The dead longships sink back into their barrow. They will wait.'); return; }
   for (const id of left) { const e = s.enemies.get(id); if (Math.hypot(e.x - p.x, e.z - p.z) < RAM_R && !(e.ramT > s.t)) { e.ramT = s.t + RAM_CD; e.speed *= 0.3; e.hp -= 8; e.hitT = s.t; s.hull -= RAM; s.hitT = s.t; say(s, 'A draugr longship rams you! Timber screams.'); s.events.push({ type: 'hit' }); puff(s, 'splash', (e.x + p.x) / 2, 2, (e.z + p.z) / 2, 0.9, { sc: 2.6 }); } }
   if (!left.length) {
-    s.draugr = null; (s.slain ||= []).push(d.barrow); s.gold += BONUS; s.score += BONUS; s.killsBy.barrow = (s.killsBy.barrow || 0) + 1;
+    s.draugr = null; (s.slain ||= []).push(d.barrow); s.gold += BONUS; s.killsBy.barrow = (s.killsBy.barrow || 0) + 1;
     say(s, `The last draugr goes down and the green fire dies. The barrow is at rest. +${BONUS} gold from the grave-silver.`); s.events.push({ type: 'quest' });
   }
 }

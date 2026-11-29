@@ -68,8 +68,8 @@ test('a scripted player sails from the Outer Sea to Atlantis, rows into a harbou
   for (let i = 0; i < 60 * 10 && Math.hypot(s.foot.x - p.x, s.foot.z - p.z) > 2.5; i++) { s.foot.yaw = Math.atan2(p.z - s.foot.z, p.x - s.foot.x); step(s, { mz: 1 }, 1 / 60); s.events.length = 0; }
   const d = Math.hypot(s.foot.x - p.x, s.foot.z - p.z); assert.ok(d <= 2.5 && d > 0.9, `walked up to the pillar, not through it (${d.toFixed(2)})`);
   assert.equal(prompt(s), 'F  Read the crystal pillar');
-  const sc = s.score, r = interact(s); assert.equal(r.npc.name, 'Crystal pillar'); assert.ok(r.lines[0].length > 40 && /read: 1\./.test(r.lines[1]), r.lines.join(' | '));
-  assert.equal(s.score, sc + 20); assert.ok(/before/.test(interact(s).lines[1])); assert.equal(s.score, sc + 20, 'counted once');
+  const r = interact(s); assert.equal(r.npc.name, 'Crystal pillar'); assert.ok(r.lines[0].length > 40 && /read: 1\./.test(r.lines[1]), r.lines.join(' | '));
+  assert.ok(/before/.test(interact(s).lines[1]));
   assert.ok(!(s.runes || []).length, 'pillars do not count as rune stones (the rune gate needs Asgard stones)');
   assert.deepEqual(deserialize(serialize(s)).pillars, [isl.id]); assert.ok(PILLAR_COUNT >= 10);
 });

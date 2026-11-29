@@ -39,7 +39,7 @@ export function stepHydra(s, dt, say, puff) {
   for (const st of m.stumps) if (s.t >= st) { m.heads = Math.min(MAX_HEADS, m.heads + 2); say(s, `Two heads burst from the stump! It has ${m.heads} now. Burn the stumps with fire shot.`); s.events.push({ type: 'serpent' }); puff(s, 'splash', m.x, 2, m.z, 1, { sc: 2.6 }); }
   m.stumps = m.stumps.filter((st) => s.t < st); m.hp = m.heads;
   if (!m.heads && !m.stumps.length) { // slain: it stays slain, and the towns will hear of it
-    s.hydra = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.score += GOLD; s.kills++; s.killsBy.hydra = (s.killsBy.hydra || 0) + 1;
+    s.hydra = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.kills++; s.killsBy.hydra = (s.killsBy.hydra || 0) + 1;
     puff(s, 'splash', m.x, 1, m.z, 1.6, { sc: 4.5 }); for (let q = 0; q < 3; q++) puff(s, 'smoke', m.x + q * 3 - 3, 3, m.z, 1.6, { vy: 2, sc: 2 });
     say(s, `The last head falls and the hydra sinks, slain! +${GOLD} gold, and the sponge divers will dive again.`); s.events.push({ type: 'sunk' }); return null;
   }

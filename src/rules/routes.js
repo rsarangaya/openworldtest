@@ -30,7 +30,7 @@ export function sendRun(s, id, isl, d, say) {
 export function stepRoutes(s, say) {
   const back = []; for (const f of [...fleetOf(s)]) {
     const r = f.run; if (!r || s.t < r.due) continue; delete f.run; const roll = rngFor(s.seed, 9900 + r.n, f.seed);
-    if (roll() >= r.risk) { s.gold += r.stake + r.profit; s.score += r.profit; say(s, `${f.name} is back from ${r.to}: ${r.stake + r.profit} gold (${r.profit} profit).`); s.events?.push({ type: 'coin' }); back.push(f); }
+    if (roll() >= r.risk) { s.gold += r.stake + r.profit; say(s, `${f.name} is back from ${r.to}: ${r.stake + r.profit} gold (${r.profit} profit).`); s.events?.push({ type: 'coin' }); back.push(f); }
     else if (roll() < 0.5) { f.hp = Math.max(8, Math.round(f.hp * 0.5)); s.gold += r.stake; say(s, `Raiders caught ${f.name} on the way back from ${r.to}. She fought them off and limps home with your stake, but no profit.`); back.push(f); }
     else { removeShip(s, f.id); say(s, `Raiders took ${f.name} on the run to ${r.to}, cargo and all. Her captain rowed home.`); }
   }

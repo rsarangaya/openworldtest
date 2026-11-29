@@ -62,7 +62,7 @@ export function stepCyclops(s, dt, say, puff) {
   }
   m.rocks = m.rocks.filter((r) => !r.done); m.yaw = Math.atan2(p.z - m.z, p.x - m.x); m.wind = m.awake && m.next - s.t < WIND;
   if (m.hp <= 0) {
-    s.cyclops = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.score += GOLD; s.kills++; s.killsBy.cyclops = (s.killsBy.cyclops || 0) + 1;
+    s.cyclops = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.kills++; s.killsBy.cyclops = (s.killsBy.cyclops || 0) + 1;
     for (let q = 0; q < 3; q++) puff(s, 'smoke', m.x + q * 3 - 3, m.y + 6, m.z, 1.6, { vy: 2, sc: 2.2 });
     say(s, `The cyclops topples into the surf, slain! +${GOLD} gold, and the goatherds of ${m.island} can sleep again.`); s.events.push({ type: 'sunk' }); return null;
   }

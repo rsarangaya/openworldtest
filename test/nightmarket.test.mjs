@@ -50,7 +50,7 @@ test('a night market: lamps and a crowd, the merchant trades after dark and chea
   assert.ok(shopsShut(nowHour(s)), 'it is after 20:00'); const r = interact(s); assert.equal(r.panel, 'market', 'the market trades by lamplight');
   const port = isl.port, g = GOODS.find((q) => (s.cargo[q] || 0) === 0) || GOODS[0], cheap = buyPrice(s, port, g), ev = s.ev; s.ev = null; const full = buyPrice(s, port, g); s.ev = ev;
   assert.ok(cheap < full && cheap >= Math.round(full * 0.8), `cheaper at the night market (${cheap} vs ${full})`);
-  const g0 = s.gold, n = buy(s, port, g, 3); assert.equal(n, 3); assert.equal(s.gold, g0 - 3 * cheap, 'paid the night price');
+  const g0 = s.gold, n = buy(s, port, g, 3); assert.equal(n, 3); assert.ok(g0 - s.gold >= 3 * cheap && g0 - s.gold < 3 * full, 'paid the night price, each crate a little dearer than the last');
   for (const kind of ['smith', 'shipwright']) { const k = T.npcs.find((q) => q.kind === kind); if (walkTo(s, isl, k)) { const r2 = interact(s); assert.equal(r2.panel, null, kind + ' still shut'); assert.ok(/shut for the night/.test(r2.lines[0])); } }
   const back = deserialize(serialize(s)); assert.ok(back.cargo[g] >= 3, 'the goods survive a save');
   sleepTillDawn(s); for (let i = 0; i < 70; i++) step(s, {}); assert.notEqual(s.ev?.key, 'nightmarket', 'gone at dawn'); assert.ok(!(s.ev?.lamps || []).length, 'lamps taken down');

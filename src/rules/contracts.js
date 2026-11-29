@@ -40,7 +40,7 @@ export function settle(s, isl, say) {
   let total = 0;
   for (const c of [...active(s)]) {
     if (!ready(s, c, isl)) continue;
-    active(s).splice(active(s).indexOf(c), 1); done(s)[c.id] = 1; s.gold += c.pay; s.score += c.pay; total += c.pay; deed(s, 'contract', c.from); if (c.type === 'deliver') deed(s, 'contract', isl.id, 0.5);
+    active(s).splice(active(s).indexOf(c), 1); done(s)[c.id] = 1; s.gold += c.pay; total += c.pay; deed(s, 'contract', c.from); if (c.type === 'deliver') deed(s, 'contract', isl.id, 0.5);
     say(s, `${c.type === 'cull' ? 'The tavern keeper counts the wrecks' : 'The crates are signed for'}: ${c.pay} gold.`); s.events?.push({ type: 'coin' });
   }
   return total;

@@ -53,7 +53,7 @@ export function newGame(seed = 1717) {
   const targets = questWorld(seed), home = sectorIslands(seed, 0, 0)[0], plaza = islandTown(home).plaza;
   const s = {
     seed, t: 0, mode: 'foot', gold: 500, food: 0, hull: 100, maxHull: 100, hold: 20, cargo: {}, upgrades: {}, flags: {}, found: new Set(), dead: new Set(),
-    kills: 0, killsBy: {}, npcs: {}, murders: 0, rep: { world: 0, local: {} }, bounty: 0, bountyGold: 0, weapon: 'fists', weapons: {}, jailUntil: -1, fleet: [], fleetOrder: 'follow', crew: [], payT: 0, towns: {}, bombard: false, foes: [], side: [], sdone: {}, comp: null, qa: null, fallen: [], ev: null, parts: {}, ammo: { chain: 0, fire: 0 }, shot: 'round', deck: null, hunts: {}, handed: 0, jailed: {}, prisoner: null, hp: 100, maxHp: 100, hurtT: -99, guards: [], sinking: [], fx: [], hitT: -99, alert: {}, guardT: {}, score: 0, quest: 0, targets, ship: null, foodT: 0, msgT: 0,
+    kills: 0, killsBy: {}, npcs: {}, murders: 0, rep: { world: 0, local: {} }, bounty: 0, bountyGold: 0, weapon: 'fists', weapons: {}, jailUntil: -1, fleet: [], fleetOrder: 'follow', crew: [], payT: 0, towns: {}, bombard: false, foes: [], side: [], sdone: {}, comp: null, qa: null, fallen: [], ev: null, parts: {}, ammo: { chain: 0, fire: 0 }, shot: 'round', deck: null, hunts: {}, handed: 0, jailed: {}, prisoner: null, hp: 100, maxHp: 100, hurtT: -99, guards: [], sinking: [], fx: [], hitT: -99, alert: {}, guardT: {}, quest: 0, targets, ship: null, foodT: 0, msgT: 0,
     foot: { x: plaza.x, z: plaza.z, y: plaza.y, yaw: 0, vy: 0 }, wind: windAt(0), enemies: new Map(), shots: [], log: [], events: [], over: false, ending: false,
   };
   const sw = islandTown(home).npcs.find((n) => n.kind === 'shipwright'); if (sw) s.foot.yaw = Math.atan2(sw.z - plaza.z, sw.x - plaza.x);
@@ -211,7 +211,7 @@ function bombardTown(s, isl, b, dmg, x, z) {
   t.hp = Math.max(0, t.hp - dmg * 1.5); t.t = s.t; puff(s, 'flash', x, 4, z, 0.3, { sc: 2.2 }); puff(s, 'smoke', x, 4, z, 1.6, { vy: 2, sc: 2 });
   crime(s, isl, 15, true); deed(s, 'bombard', isl.id); s.alert[isl.id] = s.t + ALERT_S; const st = townState(s, isl.id);
   if (st !== before) say(s, st === 1 ? `${isl.port.name}: buildings are scorched and people run indoors.` : st === 2 ? `${isl.port.name} is burning! The shops are shut and the streets empty.` : `${isl.port.name} is pillaged. ${t.plundered ? '' : 'Your crew plunder what is left.'}`);
-  if (st === 3 && !t.plundered) { t.plundered = true; const g = PLUNDER[isl.tier] || 150; s.gold += g; s.score += g; s.bountyGold += 300; addWorld(s, -10); s.events.push({ type: 'coin' }); }
+  if (st === 3 && !t.plundered) { t.plundered = true; const g = PLUNDER[isl.tier] || 150; s.gold += g; s.bountyGold += 300; addWorld(s, -10); s.events.push({ type: 'coin' }); }
 }
 function stepTowns(s, dt) {
   if (!s.towns) return; const p = s.mode === 'ship' && s.ship ? s.ship : s.foot, tick = Math.floor(s.t * 2) !== Math.floor((s.t - dt) * 2);
@@ -264,7 +264,7 @@ function walkToward(s, e, gx, gz, sp) {
 function claimKill(s, w, isl) {
   const h = huntOf(s, w); h.st = 'killed'; h.deadT = s.t; h.seed = w.seed;
   if (w.aliveOnly) { addWorld(s, -6); if (isl) addLocalRep(s, isl.id, -10); say(s, `${w.name} was wanted ALIVE. The realm pays nothing for a corpse, and notes it.`); }
-  else { const g = Math.round(w.dead * payBonus(s.handed || 0)); s.gold += g; s.score += g; deed(s, 'lawKill', isl?.id); say(s, `${w.name} is dead. Bounty collected: ${g} gold.`); }
+  else { const g = Math.round(w.dead * payBonus(s.handed || 0)); s.gold += g; deed(s, 'lawKill', isl?.id); say(s, `${w.name} is dead. Bounty collected: ${g} gold.`); }
   if (s.prisoner === w.id) s.prisoner = null; s.events.push({ type: 'kill' });
 }
 function hitTarget(s, w, h, dmg, isl) {
@@ -277,7 +277,7 @@ function freePrisoner(s, msg) { if (!s.prisoner) return; const h = s.hunts[s.pri
 export const nearSub = (s) => { if (s.mode !== 'foot') return null; if (s.deck?.wid) { const c = s.deck.defs.find((d) => d.captain && d.st === 'sub'); if (c && Math.hypot(c.x - s.foot.x, c.z - s.foot.z) < 3.4) return byId(s, s.deck.wid); } for (const t of board(s)) { const h = s.hunts[t.id]; if (t.kind === 'foot' && h && h.st === 'sub' && h.x !== undefined && Math.hypot(h.x - s.foot.x, h.z - s.foot.z) < 3.4) return t; } return null; };
 export function handIn(s, isl) {
   const w = byId(s, s.prisoner); if (!w) return 0; const h = huntOf(s, w), pay = Math.round(w.reward * payBonus(s.handed || 0));
-  const before = rankOf(s.handed || 0); s.gold += pay; s.score += pay; s.handed = (s.handed || 0) + 1; deed(s, 'handIn', isl?.id);
+  const before = rankOf(s.handed || 0); s.gold += pay; s.handed = (s.handed || 0) + 1; deed(s, 'handIn', isl?.id);
   h.st = 'jailed'; h.isl = isl?.id; h.aboard = false; if (isl) (s.jailed[isl.id] ||= []).push(w.id); s.prisoner = null;
   say(s, `${w.name} is locked in the cell. The realm pays you ${pay} gold.`); const after = rankOf(s.handed); if (after !== before) say(s, `You are made ${after}.`); s.events.push({ type: 'coin' });
   return pay;
@@ -425,9 +425,9 @@ export function finishBoarding(s, how) {
   const e = deckShip(s), P = prizeInfo(s); if (!e || !P || !s.deck.won) return false;
   if (how === 'keep' && !canKeep(s)) return false;
   sideShip(s, e, true, G);
-  const gold = how === 'claim' ? P.claim : how === 'scuttle' ? P.scuttle : P.gold; s.gold += gold; s.score += gold;
+  const gold = how === 'claim' ? P.claim : how === 'scuttle' ? P.scuttle : P.gold; s.gold += gold;
   if (how !== 'scuttle' && P.n) s.cargo[P.good] = (s.cargo[P.good] || 0) + P.n;
-  if (how === 'keep') { addPrize(s, e); s.gold -= gold; s.score -= gold; if (!P.lawful) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); } s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile'); s.dead.add(e.id); s.enemies.delete(e.id); say(s, `${e.name} joins your fleet under ${s.crew.find((c) => c.captain)?.name || 'a new captain'}. Press T to give the fleet orders.`); leaveDeck(s); s.events.push({ type: 'coin' }); return true; }
+  if (how === 'keep') { addPrize(s, e); s.gold -= gold; if (!P.lawful) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); } s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile'); s.dead.add(e.id); s.enemies.delete(e.id); say(s, `${e.name} joins your fleet under ${s.crew.find((c) => c.captain)?.name || 'a new captain'}. Press T to give the fleet orders.`); leaveDeck(s); s.events.push({ type: 'coin' }); return true; }
   if (how === 'claim' && !P.lawful) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); }
   if (how === 'scuttle') s.sinking.push({ id: e.id, kind: e.kind, seed: e.seed, x: e.x, z: e.z, yaw: e.yaw, speed: 0, t0: s.t });
   s.enemies.delete(e.id); s.dead.add(e.id); s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile');
@@ -677,7 +677,7 @@ function stepShip(s, inp, dt) {
     s.enemies.delete(e.id); s.dead.add(e.id); sideShip(s, e, false, G); for (const t of board(s)) if (t.kind === 'ship' && t.enemyId === e.id) claimKill(s, t, null); s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1;
     if (!k.hostile) { s.bounty++; s.bountyGold += 150; deed(s, 'sunkPeaceful'); } else deed(s, 'sunkHostile');
     const gold = k.gold[0] + (e.seed % (k.gold[1] - k.gold[0])), room = Math.max(0, s.hold - cargoCount(s)), n = e.kind === 'draugr' ? 0 : Math.min(room, 3), g = ['rum', 'sugar', 'timber', 'cannon', 'spice', 'silk'][e.seed % 6];
-    s.gold += gold; s.cargo[g] = (s.cargo[g] || 0) + n; s.score += gold; say(s, `Sank ${e.name}! +${gold} gold${n ? `, ${n} ${g}` : ''}.`);
+    s.gold += gold; s.cargo[g] = (s.cargo[g] || 0) + n; say(s, `Sank ${e.name}! +${gold} gold${n ? `, ${n} ${g}` : ''}.`);
     s.events.push({ type: 'sunk' });
   }
 }
@@ -764,13 +764,13 @@ const nearRune = (s) => { for (const i of islandsAt(s, s.foot.x, s.foot.z)) if (
 // what a world's landmarks say of its gate (Asgard's rune stones, Atlantis's pillars): which way it lies from this island, and how many more it wants; nothing once it is open
 const gateHint = (s, isl) => { const rl = realmOf(s), g = gateOf(rl); if (!g || s.flags[g.flag]) return []; const a = gateAngleOf(rl), n = (s[g.key] || []).length, [who, what, veil] = g.say.hint; return [`The ${who} speak of ${what} at the edge of this world, far to the ${compassWord(Math.cos(a) * WALL_R - isl.x, Math.sin(a) * WALL_R - isl.z)}. ${n >= g.need ? `You have read enough to make ${veil} answer you.` : `Read ${g.need - n} more and ${veil} will answer you.`}`]; };
 const MARKS = { atlantis: { key: 'pillars', name: 'Crystal pillar', one: 'pillar', words: 'inscription', count: 'Pillars', line: pillarLine }, olympus: { key: 'statues', name: 'Marble statue', one: 'statue', words: 'dedication', count: 'Statues', line: statueLine } };
-// read a rune stone: its line of lore; the first read of each stone counts (s.runes, saved) and adds a little to your score
+// read a rune stone: its line of lore; the first read of each stone counts (s.runes, saved)
 export function readRune(s, isl) {
-  const m = MARKS[isl.theme]; if (m) { // a crystal pillar or a marble statue: its words; the first read of each counts (s.pillars / s.statues, saved) and adds to your score
-    const seen = (s[m.key] ||= []), fresh = !seen.includes(isl.id); if (fresh) { seen.push(isl.id); s.score += 20; }
+  const m = MARKS[isl.theme]; if (m) { // a crystal pillar or a marble statue: its words; the first read of each counts (s.pillars / s.statues, saved)
+    const seen = (s[m.key] ||= []), fresh = !seen.includes(isl.id); if (fresh) { seen.push(isl.id); }
     return { type: 'npc', npc: { name: m.name, kind: isl.name }, lines: [m.line(isl), `${fresh ? `You copy the ${m.words} into your log.` : `You have read this ${m.one} before.`} ${m.count} read: ${seen.length}.`, ...gateHint(s, isl)], panel: null };
   }
-  const seen = (s.runes ||= []), fresh = !seen.includes(isl.id), rr = fresh && runeReader(s); if (fresh) { seen.push(isl.id); s.score += rr ? 40 : 20; } if (rr) s.gold += RUNE_GIFT; // a rune-reader with you reads the older runes and finds the grave-gift they speak of
+  const seen = (s.runes ||= []), fresh = !seen.includes(isl.id), rr = fresh && runeReader(s); if (fresh) { seen.push(isl.id); } if (rr) s.gold += RUNE_GIFT; // a rune-reader with you reads the older runes and finds the grave-gift they speak of
   return { type: 'npc', npc: { name: 'Rune stone', kind: isl.name }, lines: [runeLine(isl), `${fresh ? 'You copy the runes into your log.' : 'You have read this stone before.'} Rune stones read: ${seen.length}.`, ...(rr ? [`${rr} reads the older runes cut beneath, and finds the grave-gift they speak of at the stone's foot: ${RUNE_GIFT} gold.`] : []), ...gateHint(s, isl)], panel: null };
 }
 // a temple town's temple within reach of its steps (the island), or null
@@ -821,7 +821,7 @@ export function interact(s) {
   const tp = nearTemple(s); if (tp) return offer(s, tp);
   { const hs = nearHouse(s, islandsAt(s, s.foot.x, s.foot.z)); if (hs) { startBurgle(s, hs, H); return { type: 'none' }; } }
   const t = nearTreasure(s);
-  if (t) { s.found.add(t.id); s.gold += t.treasure.gold; s.score += t.treasure.gold; say(s, `Buried treasure! ${t.treasure.gold} gold.`); s.events.push({ type: 'coin' }); return { type: 'dig' }; }
+  if (t) { s.found.add(t.id); s.gold += t.treasure.gold; say(s, `Buried treasure! ${t.treasure.gold} gold.`); s.events.push({ type: 'coin' }); return { type: 'dig' }; }
   if (s.ship && onPier(s) && Math.hypot(s.ship.x - s.foot.x, s.ship.z - s.foot.z) < DOCK_RANGE) { s.mode = 'ship'; s.ship.speed = 0; s.ship.trim = bestTrim(s.ship.yaw, s.wind, 0); say(s, 'Aboard! W lets the sail out; Z and C swing the boom.'); return { type: 'board' }; }
   return { type: 'none' };
 }

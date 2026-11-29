@@ -1,5 +1,5 @@
 // Anime-style procedural sprites, drawn with the canvas path API: ink outlines, cel shading (a darker crescent under a flat base colour),
-// big glossy eyes, bright flat colours. Every sprite is baked ONCE into a small offscreen canvas (see draw.js) and then only copied.
+// big glossy eyes, bright flat colours. Every sprite is baked ONCE into a small offscreen canvas and then only copied.
 // Unit space: 1 unit = 1 world unit, the anchor (0,0) is where the sprite touches the ground, and up is negative y.
 import { rngFor, pick } from '../gen/rng.js';
 

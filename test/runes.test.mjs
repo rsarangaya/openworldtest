@@ -47,9 +47,9 @@ test('a scripted player walks up to a rune stone, reads it with F, it counts onc
   assert.ok(Math.hypot(s.foot.x - p.x, s.foot.z - p.z) <= 2.5, 'walked up to the stone');
   assert.ok(Math.hypot(s.foot.x - p.x, s.foot.z - p.z) > 0.9, 'but not through it');
   assert.equal(prompt(s), 'F  Read the rune stone');
-  const sc = s.score, r = interact(s); assert.equal(r.type, 'npc'); assert.equal(r.npc.name, 'Rune stone');
-  assert.ok(r.lines[0].length > 40 && /read: 1\./.test(r.lines[1]), r.lines.join(' | ')); assert.equal(s.score, sc + 20);
-  const again = interact(s); assert.ok(/before/.test(again.lines[1])); assert.equal(s.score, sc + 20, 'counted once'); assert.equal(s.runes.length, 1);
+  const r = interact(s); assert.equal(r.type, 'npc'); assert.equal(r.npc.name, 'Rune stone');
+  assert.ok(r.lines[0].length > 40 && /read: 1\./.test(r.lines[1]), r.lines.join(' | '));
+  const again = interact(s); assert.ok(/before/.test(again.lines[1])); assert.equal(s.runes.length, 1);
   const back = deserialize(serialize(s)); assert.deepEqual(back.runes, [isl.id]);
   assert.ok(RUNE_COUNT >= 10);
 });

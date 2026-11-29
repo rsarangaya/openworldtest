@@ -55,7 +55,7 @@ export function stepSerpent(s, dt, say, puff) {
   }
   m.x += Math.cos(m.yaw) * m.speed * dt; m.z += Math.sin(m.yaw) * m.speed * dt;
   if (m.hp <= 0) { // slain: it stays slain, and the towns will hear of it
-    s.serpent = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.score += GOLD; s.kills++; s.killsBy.serpent = (s.killsBy.serpent || 0) + 1;
+    s.serpent = null; (s.slain ||= []).push(m.lair); s.gold += GOLD; s.kills++; s.killsBy.serpent = (s.killsBy.serpent || 0) + 1;
     puff(s, 'splash', m.x, 1, m.z, 1.6, { sc: 4.5 }); for (let q = 0; q < 3; q++) puff(s, 'smoke', m.x + q * 3 - 3, 3, m.z, 1.6, { vy: 2, sc: 2 });
     say(s, `The sea serpent thrashes and sinks, slain! +${GOLD} gold, and a tale every tavern will want.`); s.events.push({ type: 'sunk' }); return null;
   }

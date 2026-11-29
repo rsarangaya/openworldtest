@@ -79,7 +79,7 @@ export function endRaid(s, H, how) {
   const r = s.raid; if (!r) return; s.raid = null;
   if ((how === 'away' || how === 'down') && alive(r.foes).length <= alive(r.defs).length) how = 'held'; // you left, or lie senseless: settled by numbers
   if (how === 'won') {
-    const pay = r.mine * RAID_PAY; if (pay) { s.gold += pay; s.score += pay; s.events?.push({ type: 'coin' }); }
+    const pay = r.mine * RAID_PAY; if (pay) { s.gold += pay; s.events?.push({ type: 'coin' }); }
     if (r.mine) { addLocal(s, r.isl, 4 + 2 * r.mine); addWorld(s, 1); }
     H.say(s, r.mine ? `The raiders are beaten off. ${r.name} pays you ${pay} gold for the ${r.mine} you cut down, and will remember it.` : `The guards beat the raiders off. ${r.name} is safe.`);
   } else if (how === 'held') H.say(s, `${s.hp <= 0 ? 'While you lie senseless the guards' : `Word comes from ${r.name}: the guards`} beat the raiders off.`);

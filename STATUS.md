@@ -1201,3 +1201,15 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - Chrome (new game, then Continue): read the board at Port Haven and Fort Old, signed a delivery at the Port Haven tavern, the destination's board did not pay, its tavern keeper paid 210g; no console errors seen after the reload. Not checked: Asgard/Atlantis/Olympus posters, a burning town, sound.
 - Build 452.7 kB (176.7 kB gzipped), about 1.8 kB more than the last build. Game step unchanged; posters are painted once per person when a board is first opened.
 - The earlier test save at 127.0.0.1:8137 was restored and the Chrome tab closed.
+
+## Round 134 (2026-11-28): prices move with trade (asked by the user)
+- Trading two ports 208 m apart turned 1,000 gold into 12,725 in five round trips. Now each crate bought raises that good's price in that port by 4% and each crate sold lowers it (between half and 1.8x), and the market drifts back one crate every 40 s (`src/rules/trade.js`, saved in `s.market`). A crate never sells for more than it would cost to buy straight back.
+- Measured in the rules, same two ports: first round trip 685g, the next four 3-10g each; 20 minutes of repeating it 1,046g. Best single leg from a fresh market about 690g; median over nearby pairs about 109g.
+- Defaults picked: 4% a crate and 40 s a crate. Fleet trade runs are unchanged (they are timed and capped already) and do not move prices.
+
+## Round 135 (2026-11-28): redundant menus and old code removed (asked by the user)
+- Tavern: one **Work** page (contracts, troubles, mercenary companies); "Who is wanted?" and "What should I do next?" removed; "Ask for a rumour" now tells the keeper's own talk (monster and wreck rumours that were written but never shown), then old stories, no longer repeating the board.
+- Bounties are paid at the guard station (the smugglers' fence stays). Hull repair is at the shipwright; the merchant only repairs in ports with no shipwright.
+- The score nothing displayed is gone. Deleted: `src/main2d.js`, `src/render2d/draw.js`, `legacy-3d/`, `preview16.html`, and the UI only the old renderer used. `src/gen/terrain.js` is also not in the build but tests use it, so it stays. Earlier notes that mention the deleted files are history.
+- Tested (134 and 135): 259 tests pass (new `test/market.test.mjs`). Chrome: bought 8 silk (149 to 196), selling back lost money, repaired at the shipwright, bounty button at the guard station and not the home market, signed a contract and took a story from the Work page, rumours and Hire hands; no console errors seen. Not checked: a port without a shipwright, a smugglers' fence, joining a company from the new page, sound.
+- Build 451.0 kB (176.3 kB gzipped), down from 452.7 kB.

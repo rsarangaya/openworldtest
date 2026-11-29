@@ -239,7 +239,7 @@ function finish(s, q, g, failed) {
 }
 // move on from the current step; `o` is the chosen option (or the step itself) and carries rewards
 function advance(s, q, o, to, g) {
-  if (o.gold) { s.gold += o.gold; s.score += o.gold; g.say(s, `+${o.gold} gold.`); s.events.push({ type: 'coin' }); }
+  if (o.gold) { s.gold += o.gold; g.say(s, `+${o.gold} gold.`); s.events.push({ type: 'coin' }); }
   if (o.rep) addLocal(s, q.from.id, o.rep);
   if (o.world) addWorld(s, o.world);
   if (to) { q.step = to; s.qa = null; s.ward = null; clock(s, q); g.say(s, goalOf(s, q)); } else finish(s, q, g);

@@ -428,7 +428,7 @@ test('reputation: killing lowers it and shuts shops, trading raises it, prices r
   assert.equal(localRep(s, home.id), 0);
   const base = buyPrice(s, home.port, 'rum');
   sell; s.cargo.rum = 5; const { sell: sl } = await import('../src/rules/trade.js'); sl(s, home.port, 'rum', 5);
-  assert.ok(localRep(s, home.id) > 0, 'trading raises local rep');
+  assert.ok(localRep(s, home.id) > 0, 'trading raises local rep'); s.market = {}; // the sale moved the price; measure the hatred alone
   addLocal(s, home.id, -100); assert.ok(shunned(s, home.id)); assert.ok(buyPrice(s, home.port, 'rum') > base, 'a hated customer pays more');
   deed(s, 'killShopkeeper', home.id); assert.ok(worldRep(s) < 0);
   const s2 = deserialize(serialize(s)); assert.equal(localRep(s2, home.id), -100);

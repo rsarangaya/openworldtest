@@ -55,12 +55,12 @@ export function stepHarpies(s, dt, say, puff) {
   }
   if (s.t >= m.next) { m.next = s.t + SWOOP_CD; const h = m.flock.find((q) => !q.gone && q.st === 'fly'); if (h) h.st = 'dive'; }
   for (const h of m.flock) if (!h.gone && h.hp <= 0) { // brought down
-    h.gone = true; m.kills++; s.gold += EACH; s.score += EACH; puff(s, 'splash', h.x, 0.6, h.z, 0.8, { sc: 1.6 });
+    h.gone = true; m.kills++; s.gold += EACH; puff(s, 'splash', h.x, 0.6, h.z, 0.8, { sc: 1.6 });
     if (h.loot) { giveBack(s, h.loot); say(s, `The harpy falls into the sea, and the crew fish ${lootName(h.loot)} back out. +${EACH} gold.`); } else say(s, `A harpy falls into the sea! +${EACH} gold.`);
   }
   if (m.kills >= KILL_OFF) { // the rest flee and drop what they carry
     for (const h of m.flock) if (!h.gone && h.loot) giveBack(s, h.loot);
-    s.harpies = null; (s.slain ||= []).push('harpies'); s.gold += GOLD; s.score += GOLD; s.kills++; s.killsBy.harpies = (s.killsBy.harpies || 0) + 1;
+    s.harpies = null; (s.slain ||= []).push('harpies'); s.gold += GOLD; s.kills++; s.killsBy.harpies = (s.killsBy.harpies || 0) + 1;
     say(s, `The last harpies shriek and flee ${m.island} for good, dropping what they carried! +${GOLD} gold.`); s.events.push({ type: 'sunk' }); return null;
   }
   return near;

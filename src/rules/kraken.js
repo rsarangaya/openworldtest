@@ -55,7 +55,7 @@ export function stepKraken(s, dt, say, puff) {
     for (const q of krakenParts(m, p, s.t)) puff(s, 'splash', q.x, 1, q.z, 1.1, { sc: 3 });
   }
   if (m.hp <= 0) {
-    const pay = GOLD + (m.den ? HOARD : 0); s.kraken = null; (s.slain ||= []).push(m.lair); s.gold += pay; s.score += pay; s.kills++; s.killsBy.kraken = (s.killsBy.kraken || 0) + 1;
+    const pay = GOLD + (m.den ? HOARD : 0); s.kraken = null; (s.slain ||= []).push(m.lair); s.gold += pay; s.kills++; s.killsBy.kraken = (s.killsBy.kraken || 0) + 1;
     for (let q = 0; q < 3; q++) puff(s, 'smoke', p.x + q * 4 - 4, 3, p.z, 1.6, { vy: 2, sc: 2 }); puff(s, 'splash', p.x, 1, p.z, 1.6, { sc: 4.5 });
     say(s, m.den ? `The keg tears the den apart: the kraken is slain! Your diver brings up pearls from its hoard. +${pay} gold, and the pearl divers will sing of it.` : `The kraken lets go for good and sinks, slain! +${pay} gold, and the pearl divers will sing of it.`); s.events.push({ type: 'sunk' }); return null;
   }

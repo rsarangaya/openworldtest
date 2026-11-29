@@ -63,7 +63,7 @@ function callWatch(s, o, isl, H) {
 export function endThief(s, H, how) {
   const o = s.thief; if (!o) return; s.thief = null;
   if (how === 'caught') {
-    const pay = H.ev?.(s, o.isl)?.thief ? THIEF_REWARD : 0; s.gold += o.amt + pay; s.score += pay; addLocal(s, o.isl, 2); (s.fallen ||= []).push({ x: o.x, y: o.y, z: o.z, seed: o.seed, t: s.t });
+    const pay = H.ev?.(s, o.isl)?.thief ? THIEF_REWARD : 0; s.gold += o.amt + pay; addLocal(s, o.isl, 2); (s.fallen ||= []).push({ x: o.x, y: o.y, z: o.z, seed: o.seed, t: s.t });
     H.say(s, `You bring the cutpurse down and take back your ${o.amt} gold.${pay ? ` The watch pays ${pay} gold for him.` : ''}${o.w ? ' The watchman drags him off to the cells.' : ''}`); s.events?.push({ type: 'coin' });
   } else if (how === 'nabbed') {
     s.gold += o.amt; addLocal(s, o.isl, 1);

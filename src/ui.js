@@ -4,7 +4,7 @@ import { trackable, trackedQuest } from './rules/track.js';
 import { foodPrice } from './rules/trade.js';
 import { sideOffersFor, takeSide, pickSide, dropSide } from './rules/game.js';
 // All DOM: menus, intro, HUD, shop dialogs, quest log, pause, ending. The game rules never touch the DOM.
-import { QUESTS, currentQuest, questText } from './rules/quests.js';
+import { QUESTS, questText } from './rules/quests.js';
 import { asgardLine } from './rules/lore.js';
 import { isHall, feast, feastReady, songFor, FEAST_PRICE } from './rules/meadhall.js';
 import { styleText } from './gen/style.js';
@@ -221,31 +221,31 @@ export function createUI() {
     const tavern = () => {
       tavPage = null;
       if (!settled) { settled = true; paid = settleBoard(s, ctx.island); if (paid) { ctx.audio?.coin(); ctx.onChange?.(); } }
-      const tip = res.lines.slice(3).map((l) => `<p><small>${esc(l)}</small></p>`).join(''); // e.g. a chart the keeper scrawls you the first time
-      const opts = [['rumour', 'Ask for a rumour'], ['help', 'Anyone need help?'], ...(currentQuest(s) ? [['next', 'What should I do next?']] : []), ['jobs', 'Take a job'], ['crew', 'Hire hands'], ...(agentsAt(ctx.island).length ? [['mercs', 'Mercenary companies']] : []), ['wanted', 'Who is wanted?'], ['town', 'About this town'], ...(isNight(nowHour(s)) ? [['sleep', `Rent a bed until dawn (${BED}g)`]] : []), ...(hall ? [['feast', feastReady(s) ? `Join the feast (${FEAST_PRICE}g)` : 'Join the feast (tables bare)'], ['song', 'Ask the skald for a song']] : [])];
+      const tip = res.lines.slice(1).map((l) => `<p><small>${esc(l)}</small></p>`).join(''); // e.g. a chart the keeper scrawls you the first time
+      const opts = [['work', 'Work'], ['rumour', 'Ask for a rumour'], ['crew', 'Hire hands'], ['town', 'About this town'], ...(isNight(nowHour(s)) ? [['sleep', `Rent a bed until dawn (${BED}g)`]] : []), ...(hall ? [['feast', feastReady(s) ? `Join the feast (${FEAST_PRICE}g)` : 'Join the feast (tables bare)'], ['song', 'Ask the skald for a song']] : [])];
       el.innerHTML = `<div class=box style="text-align:center">${head}${hall ? '<h2>Mead Hall</h2><p>Sit at the long table, by the fire. Mead, meat or a song?</p>' : '<p>Pull up a stool. What will it be?</p>'}${paid ? `<p class=gold>Paid for finished work: ${paid}g</p>` : ''}${tip}${opts.map(([k, n]) => `<button data-t=${k}>${n}</button><br>`).join('')}<button id=pC>Leave</button></div>`;
       $('pC').onclick = close;
       el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => choose(b.dataset.t)));
     };
     const choose = (k) => {
-      if (k === 'jobs' || k === 'crew') { tavPage = k; shop(); return; }
-      if (k === 'help') { const st = storiesFor(s, ctx.island); page('Troubles', st.html); el.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { takeSide(s, st.offs[+b.dataset.q]); ctx.onChange?.(); choose('help'); })); return; }
+      if (k === 'crew') { tavPage = k; shop(); return; }
+      if (k === 'work') { work(); return; }
       if (k === 'feast') { const line = feast(s); ctx.audio?.coin(); ctx.onChange?.(); page('The Feast', `<p>${esc(line)}</p>`); return; }
       if (k === 'sleep') { const line = sleepTillDawn(s); ctx.audio?.coin(); ctx.onChange?.(); page('A Bed for the Night', `<p>${esc(line)}</p>`); return; }
       if (k === 'song') { page('The Skald Sings', `<p><i>${esc(songFor(res.npc.seed, songs++))}</i></p>`, '<button id=pM>Another</button> '); $('pM').onclick = () => choose('song'); return; }
-      if (k === 'mercs') { mercs(); return; }
-      if (k === 'rumour') {
-        const issue = Math.floor(s.t / 300), n = rumours++, items = newsFor(s, ctx.island).items.filter((q) => q.tag !== 'Overheard' && q.tag !== 'Prices'), item = items[n % Math.max(1, items.length)];
-        page('Rumours', `<p>${esc(asgardLine(s, res.npc.seed + n * 977, issue + n))}</p>${item ? `<p><small class=gold>${esc(item.head)}</small><br>${esc(item.body)}</p>` : ''}`, '<button id=pM>Another</button> ');
+      if (k === 'rumour') { // the keeper's own talk first (a monster, a wreck, a legend), then more of the old stories
+        const n = rumours++, line = n ? asgardLine(s, res.npc.seed + n * 977, Math.floor(s.t / 300) + n) : res.lines[0];
+        page('Rumours', `<p>${esc(line)}</p>`, '<button id=pM>Another</button> ');
         $('pM').onclick = () => choose('rumour');
-      } else if (k === 'next') { const q = currentQuest(s); page('What next', `<p><b class=gold>${esc(q.title)}</b></p><p>${esc(q.hint)}</p>`); }
-      else if (k === 'wanted') page('Wanted', '<table>' + board(s).map((w) => `<tr><td><b>${esc(w.name)}</b><br><small>${esc(w.crime)} · ${w.kind === 'ship' ? 'sails ' + esc(w.ship) : 'hiding near ' + esc(w.where)}</small></td><td class=n>${w.reward}g${w.aliveOnly ? '<br><small>alive only</small>' : ''}</td></tr>`).join('') + '</table><p class=hint>Bring them to any guard station to be paid.</p>');
+      }
       else if (k === 'town') { const st = styleText(ctx.island); page(esc(port?.name || 'This town'), `<p>${st?.label ? 'A ' + st.label + '. ' + st.perk : 'A harbour like many others.'}</p><p>${port ? `${esc(port.cheap)} is cheap here; ${esc(port.dear)} sells dear.` : ''}</p><p>Your standing here: <b>${port ? tier(localRep(s, port.iid)) : 'Unknown'}</b></p>`); }
     };
-    // mercenary companies: join one and take its jobs, or hire one of its ships for a while
-    const mercs = (msg = '') => {
+    // everything a tavern has for you to do: contracts, troubles and the mercenary companies
+    const work = (msg = '') => {
+      const top = el.querySelector('.box')?.scrollTop || 0;
       const m = mercOf(s), say = (_, t) => { msg += (msg ? ' ' : '') + t; ctx.say(t); }; if (m?.job && mercReport(s, ctx.island, say)) { ctx.audio?.coin(); ctx.onChange?.(); }
-      let h = msg ? `<p class=gold>${esc(msg)}</p>` : '';
+      const j = jobsFor(s, ctx.island), st = storiesFor(s, ctx.island);
+      let h = '';
       for (const co of agentsAt(ctx.island)) {
         const C = COMPANIES[co], why = refusal(s, co), mine = m?.co === co, o = mine && mercOffer(s), pr = hirePrice(s, co);
         h += `<p><b class=gold>${C.name}</b><br><small>${C.blurb}</small></p>` + (why && !mine ? `<p class=bad>${esc(why)}</p>` : '');
@@ -254,35 +254,35 @@ export function createUI() {
         if (!why) h += ` <button class=small data-m=hire-${co} ${!s.ship || fleetOf(s).length >= MAX_FLEET || s.gold < pr ? 'disabled' : ''}>Hire a ship for ${TERM / 60} min (${pr}g)</button>`;
       }
       const hs = hired(s); if (hs.length) h += '<p><b class=gold>Hired ships</b></p><table>' + hs.map((f) => `<tr><td>${esc(f.name)} · ${COMPANIES[f.merc].name}</td><td class=n>${Math.max(0, Math.ceil((f.until - s.t) / 60))} min left</td></tr>`).join('') + '</table>';
-      page('Mercenary Companies', h + `<p class=hint>Hired ships follow your fleet order (T at sea) and cost no upkeep. Members get the hire cheaper; Captains at half price.</p>`);
-      el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { const a = b.dataset.m; let t = ''; const sy = (_, x) => { t += (t ? ' ' : '') + x; ctx.say(x); }; if (a === 'job') takeJob(s, sy); else if (a === 'leave') leaveCo(s, sy); else if (a.startsWith('join-')) joinCo(s, a.slice(5), sy); else if (a.startsWith('hire-')) { const f = hireShip(s, a.slice(5), sy); if (f) anchorNear(s, f, fleetOf(s).length - 1, s.ship); } ctx.audio?.coin(); ctx.onChange?.(); mercs(t); }));
+      if (h) h = `<p><b class=gold>Mercenary companies</b></p>${h}<p class=hint>Hired ships follow your fleet order (T at sea) and cost no upkeep. Members get the hire cheaper; Captains at half price.</p>`;
+      page('Work', (msg ? `<p class=gold>${esc(msg)}</p>` : '') + j.html + st.html + h);
+      el.querySelector('.box').scrollTop = top;
+      el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { jobClick(s, j.offs, b.dataset.k); ctx.audio?.coin(); ctx.onChange?.(); work(); }));
+      el.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { takeSide(s, st.offs[+b.dataset.q]); ctx.onChange?.(); work(); }));
+      el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { const a = b.dataset.m; let t = ''; const sy = (_, x) => { t += (t ? ' ' : '') + x; ctx.say(x); }; if (a === 'job') takeJob(s, sy); else if (a === 'leave') leaveCo(s, sy); else if (a.startsWith('join-')) joinCo(s, a.slice(5), sy); else if (a.startsWith('hire-')) { const f = hireShip(s, a.slice(5), sy); if (f) anchorNear(s, f, fleetOf(s).length - 1, s.ship); } ctx.audio?.coin(); ctx.onChange?.(); work(t); }));
     };
-    let tavernOffers = [], runFor = null; // runFor: the fleet ship whose trade-run destinations are listed
+    let runFor = null; // runFor: the fleet ship whose trade-run destinations are listed
     // the ports a fleet ship could run cargo to from here, with the stake, the profit and the risk of raiders
     const runRows = (f) => { const ds = runPorts(s, ctx.island); if (!ds.length) return '<tr><td colspan=2><small>Visit another port in this world first.</small></td></tr>';
       return ds.map((d, i) => { const q = runQuote(s, ctx.island.port, d.port, d.dist); return `<tr><td><small>➤ ${esc(d.name)} and back · ${Math.round(q.time / 60) || 1} min · ${q.out ? q.out + ' out' : 'nothing out'}, ${q.back ? q.back + ' back' : 'nothing back'}<br>stake ${q.stake}g · profit ${q.profit}g · raiders ${Math.round(q.risk * 100)}%</small></td><td class=n><button class=small data-a=go-${f.id}-${i} ${q.profit <= 0 || s.gold < q.stake ? 'disabled' : ''}>Send</button></td></tr>`; }).join(''); };
+    const repairButton = (port) => (s.ship ? `<p><button class=small data-a=rep>Repair hull (${repairCost(port)}g per point, ${Math.round(s.hull)}/${s.maxHull})</button></p>` : '');
     const shop = () => {
       let h = `<div class=box>${head}<h2>${res.panel === 'market' ? 'Market' : res.panel === 'shipyard' ? 'Shipyard' : res.panel === 'arms' ? 'Armoury' : res.panel === 'guard' ? 'Guard Station' : res.panel === 'tavern' ? (isHall(ctx.island) ? 'Mead Hall' : 'Tavern') : 'The Warden'}</h2><div>Gold: <b class=gold>${Math.round(s.gold)}</b>${port ? ` · Standing here: <b>${tier(localRep(s, port.iid))}</b> · Realm: <b>${tier(worldRep(s))}</b>` : ''}</div>`;
       if (res.panel === 'market') {
         h += `<p>Provisions (${foodPrice(s, port)}g each): you have <b>${s.food}</b>/${MAX_FOOD} <button class=small data-a=f1>+1</button><button class=small data-a=f5>+5</button><button class=small data-a=fm>Fill</button></p>`;
         h += '<table><tr><th>Goods</th><th class=n>Buy</th><th class=n>Sell</th><th class=n>Have</th><th></th></tr>';
         for (const g of GOODS) h += `<tr><td>${g}${g === port.cheap ? ' <span class=gold>cheap</span>' : g === port.dear ? ' <span class=bad>dear</span>' : ''}</td><td class=n>${buyPrice(s, port, g)}</td><td class=n>${sellPrice(s, port, g)}</td><td class=n>${s.cargo[g] || 0}</td><td class=n><button class=small data-a="b:${g}">Buy</button><button class=small data-a="s:${g}">Sell</button></td></tr>`;
-        h += `</table><p class=hint>Hold: ${cargoCount(s)}/${s.hold}. Buy where a good is cheap, sell where it is dear.</p>`;
-        if (s.bountyGold > 0) h += bountyMul(port) < 1 ? `<button class=small data-a=fence>Have the fence clear your bounty (${Math.ceil(s.bountyGold * bountyMul(port))}g of ${Math.round(s.bountyGold)}g)</button>` : `<button class=small data-a=bounty>Pay your bounty (${Math.round(s.bountyGold)}g)</button>`;
-        if (s.ship) h += `<button class=small data-a=rep>Repair hull (${repairCost(port)}g per point, ${Math.round(s.hull)}/${s.maxHull})</button>`;
+        h += `</table><p class=hint>Hold: ${cargoCount(s)}/${s.hold}. Buy where a good is cheap, sell where it is dear. Prices rise as you buy and fall as you sell, then settle again over a few minutes.</p>`;
+        if (s.bountyGold > 0 && bountyMul(port) < 1) h += `<button class=small data-a=fence>Have the fence clear your bounty (${Math.ceil(s.bountyGold * bountyMul(port))}g of ${Math.round(s.bountyGold)}g)</button>`;
+        if (!islandTown(ctx.island).npcs.some((q) => q.kind === 'shipwright')) h += repairButton(port); // no shipwright here: the merchant sells the timber
       } else if (res.panel === 'arms') {
         h += `<p>You carry: <b>${WEAPONS[s.weapon || 'fists'].name}</b>. Keys 1-5 swap weapons you own; 4 again moves to your next axe.</p>`;
         h += (ctx.island?.theme === 'asgard' ? '<p class=hint>Asgard smiths forge Norse axes nobody else knows how to make.</p>' : '') + '<table>' + armoryOf(ctx.island).map((id) => { const w = WEAPONS[id], have = owns(s, id), pr = Math.round(w.price * buyMult(s, port.iid) * weaponMul(port)); return `<tr><td>${w.n}. ${w.name}${w.norse ? ' <span class=gold>Norse</span>' : ''}</td><td><small>${w.blurb} Dmg ${w.dmg}${w.ranged ? ', ranged' : ', reach ' + w.reach}</small></td><td class=n>${have ? (s.weapon === id ? 'equipped' : `<button class=small data-a=eq-${id}>Equip</button>`) : `<button class=small data-a=w-${id} ${s.gold < pr ? 'disabled' : ''}>${pr}g</button>`}</td></tr>`; }).join('') + '</table>';
-      } else if (res.panel === 'tavern') {
-        if (tavPage !== 'jobs') {
+      } else if (res.panel === 'tavern') { // hiring hands; everything else is on the tavern's own pages
         const crew = crewOf(s), cap = capacity(s), nab = aboard(s).length;
         h += s.ship ? `<p>Your crew: <b>${nab}/${cap}</b> · wages <b>${wages(s)}g</b> every ${PAY_EVERY} s</p>` : '<p>You need a ship before you can take on hands.</p>';
         if (crew.length) h += '<table>' + crew.map((c) => `<tr><td>${esc(c.name)} · ${ROLES[c.role].name}<br><small>${ROLES[c.role].blurb} · morale ${Math.round(c.morale)}</small></td><td class=n>${c.wage}g/pay</td><td class=n>${c.captain ? '<small>captain of a prize</small>' : `<button class=small data-a=dis-${c.id}>Dismiss</button>`}</td></tr>`).join('') + '</table>';
         if (s.ship) { h += '<p><b class=gold>Looking for a berth</b></p><table>' + candidates(s, ctx.island).map((c) => `<tr><td>${esc(c.name)} · ${ROLES[c.role].name}<br><small>${ROLES[c.role].blurb}</small></td><td class=n>${c.wage}g/pay</td><td class=n><button class=small data-a=hire-${c.id} ${nab >= cap || s.gold < c.fee ? 'disabled' : ''}>Hire ${c.fee}g</button></td></tr>`).join('') + '</table>'; }
-        }
-        if (tavPage !== 'crew') {
-          const j = jobsFor(s, ctx.island); tavernOffers = j.offs; h += j.html;
-        }
       } else if (res.panel === 'guard') {
         h += s.bountyGold > 0 ? `<p>You owe <b class=bad>${Math.round(s.bountyGold)}g</b> for your crimes.</p><button class=small data-a=bounty>Pay your bounty (${Math.round(s.bountyGold)}g)</button>` : '<p>Your record is clean.</p>';
         const pw = s.prisoner && byId(s, s.prisoner);
@@ -294,6 +294,7 @@ export function createUI() {
         h += s.ship ? `<p>Your ${SHIPS[s.shipClass || 'sailboat'].name} is moored at the dock.${near ? ' Trade her in for ' + Math.round(TRADE_IN * 100) + '% of her price.' : ' Bring her here to trade up.'}</p>` : '<p>Pick a ship. She will be moored at the dock.</p>';
         for (const id of SHIP_ORDER) { const c = SHIPS[id], i = SHIP_ORDER.indexOf(id); if (i <= (s.ship ? mine : -1)) continue; h += `<p><b>${c.name}</b>: ${c.blurb}<br><small>Hull ${c.hull} · Hold ${c.hold} · Speed ${Math.round(c.speed * 100)}% · Guns ${c.ports}</small></p><button data-a=ship-${id} ${s.gold < shipQuote(s, id) || (s.ship && !near) ? 'disabled' : ''}>Buy the ${c.name} (${shipQuote(s, id)} gold)</button>`; }
         if (fleetOf(s).length) h += `<p><b class=gold>Your fleet</b> (${fleetOf(s).length}/${MAX_FLEET}, ${FLEET_UPKEEP}g upkeep each a pay day) · order: <b>${orderOf(s)}</b><br><small>${esc(ORDER_TEXT[orderOf(s)])}. Press T at sea to change it.</small></p><table>` + fleetOf(s).map((f) => `<tr><td>${esc(f.name)}<br><small>${f.run ? `on a run to ${esc(f.run.to)} · back in ${Math.max(1, Math.ceil((f.run.due - s.t) / 60))} min` : `hull ${Math.round(f.hp)}/${f.maxHp}`}</small></td><td class=n>${f.merc ? '<small>hired</small>' : f.run ? '' : `<button class=small data-a=frun-${f.id}>Trade run</button> <button class=small data-a=fsell-${f.id}>Sell ${sellValue(f)}g</button>`}</td></tr>` + (f.id === runFor && canRun(f) ? runRows(f) : '')).join('') + '</table>';
+        h += repairButton(port);
         if (!s.ship) h += '<p class=hint>Afterwards, walk to the end of the dock and press F to board.</p>';
         else { h += `<p><b class=gold>Fittings</b>${near ? '' : ' <small>(bring her to the dock to fit parts)</small>'}</p><table>` + PART_ORDER.map((id) => { const P = PARTS[id], lv = plevel(s, id); return `<tr><td>${P.name} ${lv}/${P.max}<br><small>${P.blurb}</small></td><td class=n>${lv >= P.max ? 'fitted' : `<button class=small data-a=part-${id} ${!near || s.gold < partPrice(s, id) ? 'disabled' : ''}>${partPrice(s, id)}g</button>`}</td></tr>`; }).join('') + '</table>'; h += `<p><b class=gold>Special shot</b> (keys 1-3 at sea)</p><table>` + ['chain', 'fire'].map((id) => `<tr><td>${AMMO[id].name} (${ammoOf(s)[id]})<br><small>${AMMO[id].blurb}</small></td><td class=n><button class=small data-a=ammo-${id} ${s.gold < AMMO[id].price * 10 ? 'disabled' : ''}>+10 · ${AMMO[id].price * 10}g</button></td></tr>`).join('') + '</table>'; }
       } else {
@@ -301,7 +302,6 @@ export function createUI() {
       }
       el.innerHTML = h + `<p><button id=pC>${tavPage ? 'Back' : 'Close'}</button></p></div>`;
       $('pC').onclick = tavPage ? tavern : close;
-      el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { jobClick(s, tavernOffers, b.dataset.k); ctx.audio?.coin(); ctx.onChange?.(); shop(); }));
       el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
         const a = b.dataset.a;
         if (a === undefined) return;
@@ -408,14 +408,6 @@ export function createUI() {
       $('pQ').onclick = () => { on('pause', false); onQuit(); };
     };
     main(); on('pause', true);
-  };
-  ui.pauseOpen = () => $('pause').classList.contains('on');
-  ui.hidePause = () => on('pause', false);
-  ui.ending = ({ onReturn, onMenu }) => {
-    $('end').innerHTML = `<div class=box style="text-align:center"><h1 style="font-size:40px">The Wall breaks</h1><p>The ram bites, the ice screams, and the gate gives way. Beyond it the sea goes on, but it is not the same sea. The stars are in the wrong places. You have left the world you knew.</p>
-      <p class=hint>WORLDS BEYOND THE WALL</p>${WORLDS.map((r) => `<p><b class=gold>${r.name}</b> — ${esc(r.blurb)} <i>${r.home ? '(you are here)' : '(coming soon)'}</i></p>`).join('')}
-      <button id=eR>Sail back through the gate</button><br><button id=eM>Main menu</button></div>`;
-    $('eR').onclick = () => { on('end', false); onReturn(); }; $('eM').onclick = () => { on('end', false); onMenu(); }; on('end', true);
   };
   ui.gameOver = ({ hasSave, onLoad, onMenu }) => {
     $('end').innerHTML = `<div class=box style="text-align:center"><h1 style="font-size:40px">Lost at sea</h1><p>Your ship goes under. The Wall will have to wait.</p>${hasSave ? '<button id=gL>Load last save</button><br>' : ''}<button id=gM>Main menu</button></div>`;
