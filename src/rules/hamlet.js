@@ -1,6 +1,6 @@
 // Lived-in islands, step 4: something to do in a hamlet (no shops, no board). Its folk sell a few provisions at a cottage price and a little of
 // what the kind of hamlet works at, tell a rumour (the lighthouse keeper's is a sighting from the gallery), and now and then have a small job:
-// carry something to the nearest port, paid at its notice board or tavern (an ordinary deliver contract, signed with signContract). Stock is per hamlet per notice issue,
+// carry something to the nearest port, paid at its tavern (an ordinary deliver contract, signed with signContract). Stock is per hamlet per notice issue,
 // kept in s.hamlets[id] = { i: issue, f: provisions sold, g: goods sold, r: rumours heard }; only hamlets you have traded at are stored.
 import { BASE_PRICE } from '../gen/world.js';
 import { rngFor } from '../gen/rng.js';

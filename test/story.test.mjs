@@ -183,6 +183,7 @@ test('every port has a real building for each of its people, a guard station wit
   for (const town of nearbyIslands(newGame(), 0, 0, 7).filter((i) => i.port)) {
     const t = islandTown(town); n++;
     for (const p of t.npcs) assert.ok(p.shop >= 0, town.port.name + ': no building for the ' + p.kind);
+    assert.ok(t.npcs.some((p) => p.kind === 'tavern'), town.port.name + ': no tavern to find work in');
     assert.ok(stationOf(town)?.jail, town.port.name + ': no cell');
     assert.ok(islandProps(town).some((p) => p.k === 'board'), town.port.name + ': no notice board');
   }

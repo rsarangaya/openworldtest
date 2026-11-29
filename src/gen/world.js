@@ -244,13 +244,14 @@ export function islandTown(isl) {
   let dc = isl.port.shore - Math.max(10, isl.r * 0.3), cx = isl.x, cz = isl.z;
   for (let k = 0; k < 16; k++) { cx = isl.x + ca * dc; cz = isl.z + sa * dc; const h = baseHeight(isl, cx, cz); if (h >= 1.5 && h <= isl.h * 0.6) break; dc -= isl.r * 0.06; }
   const plaza = { x: cx, z: cz, y: lift(Math.max(1.2, baseHeight(isl, cx, cz))) };
-  const kinds = ['merchant'];
-  if (isl.tier !== 'village' || isl.port.home) kinds.push('tavern');
+  const kinds = ['merchant'], small = isl.tier === 'village' && !isl.port.home;
+  if (!small) kinds.push('tavern');
   if (isl.port.home || isl.tier === 'city') kinds.push('shipwright');
   if (isl.quest === 'sailor') kinds.push('sailor');
   if (isl.quest === 'warden') kinds.push('warden');
   if (isl.tier !== 'village' || isl.port.home) kinds.push('smith'); // the armoury: weapons are bought here
-  kinds.push('guard'); // the guard station: a real building with a barred jail cell inside (placed last so it never takes a quest giver's spot)
+  kinds.push('guard'); // the guard station: a real building with a barred jail cell inside (placed after the quest givers so it never takes their spot)
+  if (small) kinds.push('tavern'); // every port has a tavern, where work is found; a village's goes up last, in whatever room is left
   const buildings = [], npcs = [], pre = []; // pre: a landmark placed before the houses (a temple town's temple, which a crowded city would leave no room for)
   // a spot is good when the ground is land, gently sloped, clear of the dock, the plaza and other buildings
   const R = (cx, cz, w, d) => [cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2], hit = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
@@ -269,9 +270,10 @@ export function islandTown(isl) {
   };
   const toward = () => '+z'; // in the 2D view every door faces the viewer (south)
   kinds.forEach((k, i) => {
-    for (let tries = 0; tries < (k === 'guard' ? 420 : 260); tries++) {
-      const hall = k === 'tavern' && isl.theme === 'asgard' && tries < 130, w = k === 'guard' ? (tries < 130 ? 10 : 9) : hall ? 13 : 8, d = (k === 'guard' && tries < 130) || hall ? 8 : 7; // the guard station and Asgard's mead hall are big; on a cramped island smaller ones are tried
-      const last = tries >= 260, an = (i / kinds.length) * TAU + (r() - 0.5) * 0.6 + tries * 0.21, ring = last ? 11 + (tries - 260) * 0.15 : 13 + r() * 6 + tries * 0.12, x = plaza.x + Math.cos(an) * ring, z = plaza.z + Math.sin(an) * ring, sp = spot(x, z, w, d, true, last ? 1.2 : 3.8); // last resort on a tiny island (guard only): search inward again, closer to its neighbours
+    const late = k === 'guard' || (small && k === 'tavern'); // these may search on, closer in, on a cramped island
+    for (let tries = 0; tries < (!late ? 260 : small && k === 'tavern' ? 420 + 52 * 30 : 420); tries++) { // a village tavern ends with a sweep of every free spot
+      const hall = k === 'tavern' && isl.theme === 'asgard' && tries < 130, hut = small && k === 'tavern' && tries >= 130, w = k === 'guard' ? (tries < 130 ? 10 : 9) : hall ? 13 : hut ? 6 : 8, d = (k === 'guard' && tries < 130) || hall ? 8 : hut ? 6 : 7; // the guard station and Asgard's mead hall are big; on a cramped island smaller ones are tried
+      const sweep = tries - 420, last = tries >= 260, an = sweep >= 0 ? sweep * (TAU / 52) : (i / kinds.length) * TAU + (r() - 0.5) * 0.6 + tries * 0.21, ring = sweep >= 0 ? 9 + ((sweep / 52) | 0) : last ? 11 + (tries - 260) * 0.15 : 13 + r() * 6 + tries * 0.12, x = plaza.x + Math.cos(an) * ring, z = plaza.z + Math.sin(an) * ring, sp = spot(x, z, w, d, true, sweep >= 0 ? 0.4 : last ? 1.2 : 3.8); // last resort on a tiny island: search inward again, closer to its neighbours
       if (!sp) continue;
       const b = { x, z, w, d, h: hall ? 5 : 4, pad: sp.pad, rad: sp.rad, roof: (r() * 3) | 0, door: toward(x, z), kind: k, ...(hall ? { hall: true } : {}) };
       b.solids = solidsOf(b); buildings.push(b);

@@ -320,3 +320,5 @@ Seen as drawings (not in the game): the fist and the weapon hands do not match. 
 5. **A wind-up frame** before each swing (pull back, then strike) so attacks read better; still `steps()`.
 6. **Check at the real size:** at 112 px the finger lines may vanish after the palette snap; draw them two pixels thick or drop them.
 7. Optional: the left hand shows on its own for F actions (dig, bind, pick up), as one short sprite.
+
+**User decision (2026-11-28):** all jobs come from the tavern; the notice board is for news and wanted posters only (done, round 133). Put new work (contracts, stories, events) in the tavern, never on the board.

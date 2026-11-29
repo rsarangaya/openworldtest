@@ -1,6 +1,6 @@
-// Contracts board (every port notice board). Each town offers three jobs per notice issue, a pure function of (island seed, issue, nearby ports).
-// DELIVER: carry n crates of a good to another port and hand them over at its notice board before the deadline.
-// CULL: sink n hostile raiders (counted from the moment you sign) and report back to the board that posted it.
+// Contracts (every port's tavern). Each town offers three jobs per notice issue, a pure function of (island seed, issue, nearby ports).
+// DELIVER: carry n crates of a good to another port and hand them over at its tavern before the deadline.
+// CULL: sink n hostile raiders (counted from the moment you sign) and report back to the tavern that posted it.
 // Pay follows your local standing; finishing earns standing, missing the deadline costs it. Active jobs live in s.contracts (max 3), finished ids in s.cdone.
 import { rngFor, pick } from '../gen/rng.js';
 import { GOODS } from '../gen/world.js';
@@ -35,13 +35,13 @@ export function accept(s, o, say) {
 }
 export const progress = (s, c) => (c.type === 'cull' ? Math.min(c.n, (s.killsBy?.raider || 0) - c.base) : 0);
 export const ready = (s, c, isl) => (c.type === 'cull' ? c.from === isl.id && progress(s, c) >= c.n : c.to.id === isl.id);
-// at a board: pay every job that can be settled here; returns the gold earned
+// at a tavern: pay every job that can be settled here; returns the gold earned
 export function settle(s, isl, say) {
   let total = 0;
   for (const c of [...active(s)]) {
     if (!ready(s, c, isl)) continue;
     active(s).splice(active(s).indexOf(c), 1); done(s)[c.id] = 1; s.gold += c.pay; s.score += c.pay; total += c.pay; deed(s, 'contract', c.from); if (c.type === 'deliver') deed(s, 'contract', isl.id, 0.5);
-    say(s, `${c.type === 'cull' ? 'The harbourmaster counts the wrecks' : 'The crates are signed for'}: ${c.pay} gold.`); s.events?.push({ type: 'coin' });
+    say(s, `${c.type === 'cull' ? 'The tavern keeper counts the wrecks' : 'The crates are signed for'}: ${c.pay} gold.`); s.events?.push({ type: 'coin' });
   }
   return total;
 }
@@ -51,4 +51,4 @@ export function stepContracts(s, say) {
   const a = active(s); if (!a.length) return;
   for (const c of [...a]) if (s.t > c.due) { a.splice(a.indexOf(c), 1); done(s)[c.id] = 1; deed(s, 'contractFail', c.from); say(s, `Contract failed: ${c.fromName} wanted ${c.type === 'cull' ? 'the raiders sunk' : (c.what || c.n + ' ' + c.good) + ' at ' + c.to.name} by now.`); }
 }
-export const describe = (s, c) => (c.type === 'cull' ? `Sink ${c.n} raiders (${progress(s, c)}/${c.n}), report to ${c.fromName}` : `Deliver ${c.what || c.n + ' ' + c.good} to ${c.to.name}`) + ` · ${Math.max(0, Math.round((c.due - s.t) / 60))} min left · ${c.pay}g`;
+export const describe = (s, c) => (c.type === 'cull' ? `Sink ${c.n} raiders (${progress(s, c)}/${c.n}), report to the tavern at ${c.fromName}` : `Deliver ${c.what || c.n + ' ' + c.good} to the tavern at ${c.to.name}`) + ` · ${Math.max(0, Math.round((c.due - s.t) / 60))} min left · ${c.pay}g`;

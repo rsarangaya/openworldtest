@@ -1192,3 +1192,12 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - Performance: game step on foot at night in a port 0.033 ms before and after (Node). Build 442.3 -> 442.9 kB (172.6 -> 172.8 kB gzipped).
 - **Checked in Chrome** (127.0.0.1:8766, a node file server for this run, `?debug`, Continue on the save there): "Go: night market tonight" put me in Town Old at 22:15; the log showed the Night Market line, a lamp post stood lit by the stalls with more lamps across the square and the crowd around. No console errors. Walking up to the merchant was only done by the script (mouse look cannot be driven from the automation, since the game uses pointer lock).
 - Left on the machine: my test server was stopped; the Chrome test tab could not be closed (the game asks "Leave site?"). The game may have autosaved the debug state into the test save at 127.0.0.1:8766 (a test origin only). A Python server from an earlier run still listens on 127.0.0.1:8765; it is not mine, so I left it.
+
+## Round 133 (2026-11-28): work only at the tavern; the notice board is news and wanted posters (asked by the user)
+- The notice board (`src/ui.js`, `ui.news`) lists no contracts or Troubles and pays nothing. It shows four wanted posters (portrait, crime, last seen, reward) and the news.
+- The tavern keeper is where jobs are taken and paid: finished contracts are paid as soon as you talk to the keeper (also in a burning town). Contract, hamlet-job and debug wording updated.
+- Village ports had no tavern, so every port has one now (`src/gen/world.js`). A village's goes up after the guard station in whatever room is left (a smaller hut, then a sweep for any free spot). Village layouts shift a little as a result.
+- Tested: 256 tests pass (the port test now also asks for a tavern). A scan of 185 ports over 5 seeds: every one has a tavern building (one guard station without a building, same as before this round).
+- Chrome (new game, then Continue): read the board at Port Haven and Fort Old, signed a delivery at the Port Haven tavern, the destination's board did not pay, its tavern keeper paid 210g; no console errors seen after the reload. Not checked: Asgard/Atlantis/Olympus posters, a burning town, sound.
+- Build 452.7 kB (176.7 kB gzipped), about 1.8 kB more than the last build. Game step unchanged; posters are painted once per person when a board is first opened.
+- The earlier test save at 127.0.0.1:8137 was restored and the Chrome tab closed.

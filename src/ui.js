@@ -12,6 +12,7 @@ import { GOODS, islandTown, HAMLET_SAY } from './gen/world.js';
 import { buyHamletFood, buyHamletGood, hamletRumour } from './rules/hamlet.js';
 import { WEAPONS, armoryOf, owns } from './rules/weapons.js';
 import { quantize, SOFT } from './render/palette.js';
+import { bake, PERSON_BOX, paintPerson, personSpec } from './render2d/art.js';
 import { buyWeapon, equip } from './rules/weapons.js';
 import { foodCost, weaponMul, repairCost, bountyMul } from './gen/style.js';
 import { travelList, travelBlock, trimInfo, payBounty, handIn, prizeInfo, finishBoarding, contractsFor, hamletFor, signContract, settleBoard, dropContract, anchorNear, runPorts } from './rules/game.js';
@@ -206,7 +207,7 @@ export function createUI() {
         if (a === 'f1' || a === 'f5') { if (buyHamletFood(s, isl, kind, a === 'f1' ? 1 : 5)) ctx.audio?.coin(); }
         else if (a === 'g1') { if (buyHamletGood(s, isl, kind, 1)) ctx.audio?.coin(); }
         else if (a === 'rum') hamMsg = hamletRumour(s, isl, kind);
-        else if (a === 'job' && signContract(s, o.job)) hamMsg = `Done. They will expect it at ${o.job.to.name}; you are paid at its notice board or tavern.`;
+        else if (a === 'job' && signContract(s, o.job)) hamMsg = `Done. They will expect it at ${o.job.to.name}; you are paid at its tavern.`;
         ctx.onChange?.(); hamlet();
       }));
     };
@@ -216,11 +217,13 @@ export function createUI() {
       el.innerHTML = `<div class=box style="max-height:86vh;overflow:auto">${head}<h2>${title}</h2>${body}<p>${extra}<button id=pB>Back</button></p></div>`;
       $('pB').onclick = tavern;
     };
+    let settled = false, paid = 0;
     const tavern = () => {
       tavPage = null;
+      if (!settled) { settled = true; paid = settleBoard(s, ctx.island); if (paid) { ctx.audio?.coin(); ctx.onChange?.(); } }
       const tip = res.lines.slice(3).map((l) => `<p><small>${esc(l)}</small></p>`).join(''); // e.g. a chart the keeper scrawls you the first time
       const opts = [['rumour', 'Ask for a rumour'], ['help', 'Anyone need help?'], ...(currentQuest(s) ? [['next', 'What should I do next?']] : []), ['jobs', 'Take a job'], ['crew', 'Hire hands'], ...(agentsAt(ctx.island).length ? [['mercs', 'Mercenary companies']] : []), ['wanted', 'Who is wanted?'], ['town', 'About this town'], ...(isNight(nowHour(s)) ? [['sleep', `Rent a bed until dawn (${BED}g)`]] : []), ...(hall ? [['feast', feastReady(s) ? `Join the feast (${FEAST_PRICE}g)` : 'Join the feast (tables bare)'], ['song', 'Ask the skald for a song']] : [])];
-      el.innerHTML = `<div class=box style="text-align:center">${head}${hall ? '<h2>Mead Hall</h2><p>Sit at the long table, by the fire. Mead, meat or a song?</p>' : '<p>Pull up a stool. What will it be?</p>'}${tip}${opts.map(([k, n]) => `<button data-t=${k}>${n}</button><br>`).join('')}<button id=pC>Leave</button></div>`;
+      el.innerHTML = `<div class=box style="text-align:center">${head}${hall ? '<h2>Mead Hall</h2><p>Sit at the long table, by the fire. Mead, meat or a song?</p>' : '<p>Pull up a stool. What will it be?</p>'}${paid ? `<p class=gold>Paid for finished work: ${paid}g</p>` : ''}${tip}${opts.map(([k, n]) => `<button data-t=${k}>${n}</button><br>`).join('')}<button id=pC>Leave</button></div>`;
       $('pC').onclick = close;
       el.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => choose(b.dataset.t)));
     };
@@ -254,7 +257,7 @@ export function createUI() {
       page('Mercenary Companies', h + `<p class=hint>Hired ships follow your fleet order (T at sea) and cost no upkeep. Members get the hire cheaper; Captains at half price.</p>`);
       el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { const a = b.dataset.m; let t = ''; const sy = (_, x) => { t += (t ? ' ' : '') + x; ctx.say(x); }; if (a === 'job') takeJob(s, sy); else if (a === 'leave') leaveCo(s, sy); else if (a.startsWith('join-')) joinCo(s, a.slice(5), sy); else if (a.startsWith('hire-')) { const f = hireShip(s, a.slice(5), sy); if (f) anchorNear(s, f, fleetOf(s).length - 1, s.ship); } ctx.audio?.coin(); ctx.onChange?.(); mercs(t); }));
     };
-    let tavernOffers = [], settled = false, runFor = null; // runFor: the fleet ship whose trade-run destinations are listed
+    let tavernOffers = [], runFor = null; // runFor: the fleet ship whose trade-run destinations are listed
     // the ports a fleet ship could run cargo to from here, with the stake, the profit and the risk of raiders
     const runRows = (f) => { const ds = runPorts(s, ctx.island); if (!ds.length) return '<tr><td colspan=2><small>Visit another port in this world first.</small></td></tr>';
       return ds.map((d, i) => { const q = runQuote(s, ctx.island.port, d.port, d.dist); return `<tr><td><small>➤ ${esc(d.name)} and back · ${Math.round(q.time / 60) || 1} min · ${q.out ? q.out + ' out' : 'nothing out'}, ${q.back ? q.back + ' back' : 'nothing back'}<br>stake ${q.stake}g · profit ${q.profit}g · raiders ${Math.round(q.risk * 100)}%</small></td><td class=n><button class=small data-a=go-${f.id}-${i} ${q.profit <= 0 || s.gold < q.stake ? 'disabled' : ''}>Send</button></td></tr>`; }).join(''); };
@@ -278,7 +281,6 @@ export function createUI() {
         if (s.ship) { h += '<p><b class=gold>Looking for a berth</b></p><table>' + candidates(s, ctx.island).map((c) => `<tr><td>${esc(c.name)} · ${ROLES[c.role].name}<br><small>${ROLES[c.role].blurb}</small></td><td class=n>${c.wage}g/pay</td><td class=n><button class=small data-a=hire-${c.id} ${nab >= cap || s.gold < c.fee ? 'disabled' : ''}>Hire ${c.fee}g</button></td></tr>`).join('') + '</table>'; }
         }
         if (tavPage !== 'crew') {
-          if (!settled) { settled = true; settleBoard(s, ctx.island); } // finished jobs are paid here too
           const j = jobsFor(s, ctx.island); tavernOffers = j.offs; h += j.html;
         }
       } else if (res.panel === 'guard') {
@@ -348,29 +350,32 @@ export function createUI() {
     el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { finishBoarding(s, b.dataset.a); on('panel', false); onClose?.(true); }));
     $('zC').onclick = () => { on('panel', false); onClose?.(false); }; on('panel', true);
   };
-  // carried jobs (Drop) and this town's open offers (Sign): shown on the notice board and in the tavern
+  // carried jobs (Drop) and this town's open offers (Sign): the tavern's work
   const jobsFor = (s, isl) => {
     const offs = contractsFor(s, isl), mine = contractList(s);
     const jobs = `<p><b class=gold>Contracts</b> <small>(${mine.length}/${MAX_ACTIVE} carried)</small></p>` + (mine.length ? '<table>' + mine.map((c) => `<tr><td>${esc(contractText(s, c))}</td><td class=n><button class=small data-k="x:${c.id}">Drop</button></td></tr>`).join('') + '</table>' : '') + (offs.length ? '<table>' + offs.map((o) => `<tr><td>${esc(o.text)}<br><small>${Math.round(o.window / 60)} min</small></td><td class=n><button class=small data-k="a:${o.id}">${quoteContract(s, o)}g · Sign</button></td></tr>`).join('') + '</table>' : '<p class=hint>No more work posted this issue.</p>');
     return { offs, html: jobs };
   };
-  // layered stories on offer in this town: on the notice board and from the tavern keeper
+  // layered stories on offer in this town: from the tavern keeper
   const storiesFor = (s, isl) => {
     const offs = sideOffersFor(s, isl);
     return { offs, html: `<p><b class=gold>Troubles</b> <small>(${sideOf(s).length}/${MAX_SIDE} stories)</small></p>` + (offs.length ? '<table>' + offs.map((o, i) => `<tr><td><b>${esc(o.title)}</b><br><small>${esc(o.text)}</small></td><td class=n><button class=small data-q=${i} ${o.stake && s.gold < o.stake ? 'disabled' : ''}>${o.stake ? `Take the bet · ${o.stake}g` : `Help · ~${o.pay}g`}</button></td></tr>`).join('') + '</table>' : '<p class=hint>Nobody needs anything just now.</p>') };
   };
   const jobClick = (s, offs, key) => { const kind = key.slice(0, 1), id = key.slice(2); if (kind === 'a') { const o = offs.find((q) => q.id === id); if (o) signContract(s, o); } else dropContract(s, id); };
-  // the town notice board
+  // a head-and-shoulders drawing of a wanted person, as the world paints them
+  const mug = new Map();
+  const portrait = (s, w) => {
+    const th = s.realm || 'terra', key = th + w.id; let u = mug.get(key); if (u) return u;
+    const B = PERSON_BOX, full = bake(B, 12, (g) => paintPerson(g, personSpec('sailor', (w.seed ?? w.i) % 16, th), 'down', 0)).c; if (!SOFT) quantize(full);
+    const c = document.createElement('canvas'); c.width = full.width; c.height = Math.round(full.height * 0.5); c.getContext('2d').drawImage(full, 0, 0); mug.set(key, (u = c.toDataURL())); return u;
+  };
+  const poster = (s, w) => `<div class=poster><b>WANTED</b><img src="${portrait(s, w)}" alt=""><strong>${esc(w.name)}</strong><small>for ${esc(w.crime)}<br>${w.kind === 'ship' ? 'sails ' + esc(w.ship) : 'hiding near ' + esc(w.where)}</small><em>${w.reward} gold</em><small>${w.aliveOnly ? 'ALIVE only' : 'dead or alive'}</small></div>`;
+  // the town notice board: wanted posters and the news. Work is found in the tavern.
   ui.news = (s, isl, onClose) => {
-    const el = $('panel'), n = newsFor(s, isl); markRead(s, isl); settleBoard(s, isl);
-    const draw = () => {
-      const { offs, html: jobs } = jobsFor(s, isl), st = storiesFor(s, isl);
-      el.innerHTML = `<div class=box style="max-height:86vh;overflow:auto"><h2>${esc(n.title)}</h2><div class=npc>Issue ${n.issue}${n.fresh ? ' · <span class=gold>new notices pinned</span>' : ' · nothing new since you last looked'}</div>${st.html}${jobs}${n.items.map((i) => `<p><small class=gold>${esc(i.tag)}</small><br><b>${esc(i.head)}</b><br>${esc(i.body)}</p>`).join('')}<button id=nC>Step away</button></div>`;
-      $('nC').onclick = () => { on('panel', false); onClose?.(); };
-      el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { jobClick(s, offs, b.dataset.k); draw(); }));
-      el.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { takeSide(s, st.offs[+b.dataset.q]); draw(); }));
-    };
-    draw(); on('panel', true);
+    const el = $('panel'), n = newsFor(s, isl); markRead(s, isl);
+    el.innerHTML = `<div class=box style="max-height:86vh;overflow:auto"><h2>${esc(n.title)}</h2><div class=npc>Issue ${n.issue}${n.fresh ? ' · <span class=gold>new notices pinned</span>' : ' · nothing new since you last looked'}</div><div class=posters>${board(s).map((w) => poster(s, w)).join('')}</div><p class=hint>Bring them to any guard station to be paid. Looking for work? Ask in the tavern.</p>${n.items.filter((i) => i.tag !== 'Wanted').map((i) => `<p><small class=gold>${esc(i.tag)}</small><br><b>${esc(i.head)}</b><br>${esc(i.body)}</p>`).join('')}<button id=nC>Step away</button></div>`;
+    $('nC').onclick = () => { on('panel', false); onClose?.(); };
+    on('panel', true);
   };
   // a person in one of your stories: a few lines, then maybe a choice
   ui.side = (s, r, onClose) => {
