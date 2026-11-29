@@ -57,7 +57,7 @@ test('a captain reads of a wreck on the board, rows there, dives until she is st
 });
 
 test('no diving with raiders about, in a storm, or with a full hold of cargo; trouble hauls the diver up', () => {
-  const s = newGame(7), w = wrecks(7)[1]; atSea(s, w.x, w.z);
+  const s = newGame(7), w = wrecks(7)[1]; atSea(s, w.x, w.z); s.quest = 99;
   const raider = { id: 'r1', seed: 5, kind: 'raider', x: w.x + 120, z: w.z, yaw: 0, name: 'the Black Gull', speed: 0, hp: 60, maxHp: 60, cd: [9, 9] };
   s.enemies.set('r1', raider); interact(s); assert.equal(s.dive ?? null, null); assert.match(s.log.at(-1), /enemies about/);
   s.enemies.clear(); const said = []; startDive(s, w, (_, m) => said.push(m), true, () => false); assert.equal(s.dive ?? null, null); assert.match(said[0], /storm/);

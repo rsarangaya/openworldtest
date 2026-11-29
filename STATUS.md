@@ -1213,3 +1213,13 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - The score nothing displayed is gone. Deleted: `src/main2d.js`, `src/render2d/draw.js`, `legacy-3d/`, `preview16.html`, and the UI only the old renderer used. `src/gen/terrain.js` is also not in the build but tests use it, so it stays. Earlier notes that mention the deleted files are history.
 - Tested (134 and 135): 259 tests pass (new `test/market.test.mjs`). Chrome: bought 8 silk (149 to 196), selling back lost money, repaired at the shipwright, bounty button at the guard station and not the home market, signed a contract and took a story from the Work page, rumours and Hire hands; no console errors seen. Not checked: a port without a shipwright, a smugglers' fence, joining a company from the new page, sound.
 - Build 451.0 kB (176.3 kB gzipped), down from 452.7 kB.
+
+## Round 136 (2026-11-28): a story that teaches the game (asked by the user)
+- Thirteen quests (`src/rules/quests.js`): ticket, larder (hunger), blade, paid passage (tavern delivery and sailing), old sailor, trade 100 gold, raiders, a wanted man in Port Haven, hire a hand, lost cache, Frostwatch, ram, Wall. Each says its keys when it starts and in the quest log. Blade, passage, trade, wanted and crew can be skipped there.
+- Hunger: the opening screen explains it, nobody starves before the larder lesson is done, and boarding with under 5 provisions warns you. Old saves keep their place in the story (`save.js`, `qv`).
+
+## Round 137 (2026-11-28): unseen crimes go unpunished (asked by the user)
+- `src/rules/witness.js`: ashore, a witness is anyone within 18 m (10 m at night) not hidden by walls, a shot heard within 30 m, or the victim if left alive (they tell after 6 s). At sea: another honest ship within 300 m or a port close by. Boarding a merchant unseen is a crime only if her crew survive to tell (you retreat or are thrown back). Bombardment is always seen; burglary already had its own seen roll.
+- Tested (136 and 137): 263 tests pass (new `test/witness.test.mjs`). A scripted player walked, sailed and fought through the whole story from a new game with no teleporting: all 13 quests done in 14:46 of game time, Frostwatch leg 7 min, lowest hull 86, 1,299 gold at the Warden. Chrome (parts, with teleports): opening screen, quest log with skip, story delivery in the tavern, lesson wanted poster and man, an old save's quest, Asgard town; no console errors seen. Not checked: sound, real mouse play, the witness messages in the browser.
+- Build 457.0 kB (178.6 kB gzipped), up 6 kB.
+- Known, not fixed: the sailing readouts (speed, sails, heading, trim) stay on screen on foot; all wanted portraits look alike.

@@ -2,7 +2,7 @@
 // Pure text, picked deterministically from (who is speaking, which issue); the stage follows progress. Nothing here is a quest.
 import { hash } from '../gen/rng.js';
 
-export const stageOf = (s) => (s.flags?.crossed ? 3 : s.quest >= 6 ? 2 : s.quest >= 3 ? 1 : 0);
+export const stageOf = (s) => (s.flags?.crossed ? 3 : s.quest >= 11 ? 2 : s.quest >= 5 ? 1 : 0);
 const LINES = [
   [ // 0: whispers, no name yet
     'A trader swears he saw green lights dancing north of the ice on a night with no moon.',

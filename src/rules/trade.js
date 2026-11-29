@@ -23,14 +23,14 @@ export const sellPrice = (s, port, g) => Math.min(buyPrice(s, port, g, -1) - 1, 
 
 export function buy(s, port, g, n = 1) {
   let k = 0; // crate by crate: each one moves the price
-  for (; k < n && cargoCount(s) < s.hold && s.gold >= buyPrice(s, port, g); k++) { s.gold -= buyPrice(s, port, g); s.cargo[g] = (s.cargo[g] || 0) + 1; shift(s, port, g, 1); }
+  for (; k < n && cargoCount(s) < s.hold && s.gold >= buyPrice(s, port, g); k++) { const p = buyPrice(s, port, g), c = ((s.paid ||= {})[g] ||= [0, 0]); c[0]++; c[1] += p; s.gold -= p; s.cargo[g] = (s.cargo[g] || 0) + 1; shift(s, port, g, 1); }
   if (k) deed(s, 'trade', port.iid, k);
   return k;
 }
 export function sell(s, port, g, n = 1) {
   n = Math.min(n, s.cargo[g] || 0);
   if (n <= 0) return 0;
-  for (let k = 0; k < n; k++) { s.gold += sellPrice(s, port, g); s.cargo[g]--; shift(s, port, g, -1); }
+  for (let k = 0; k < n; k++) { const p = sellPrice(s, port, g), c = s.paid?.[g]; if (c?.[0]) { const cost = c[1] / c[0]; c[0]--; c[1] -= cost; s.traded = (s.traded || 0) + Math.max(0, Math.round(p - cost)); } s.gold += p; s.cargo[g]--; shift(s, port, g, -1); }
   deed(s, 'trade', port.iid, n); return n;
 }
 export function buyFood(s, n = 1, port = null) {

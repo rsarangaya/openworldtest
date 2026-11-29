@@ -324,3 +324,5 @@ Seen as drawings (not in the game): the fist and the weapon hands do not match. 
 **User decision (2026-11-28):** all jobs come from the tavern; the notice board is for news and wanted posters only (done, round 133). Put new work (contracts, stories, events) in the tavern, never on the board.
 
 **Player review (2026-11-28), still open:** you can starve right after buying the first boat (no provisions, tutorial does not say); no controls page in the pause menu and the sea key reminder leaves out cannons and grapple; the Wall gates most content behind 5.8 km; the message log is faint and partly behind your fist; guard and Warden dialogs end with a "Trade" button. Done: moving prices (round 134), redundant menus and old code (round 135).
+
+**Done 2026-11-28:** teaching story quests (round 136), unseen crimes (round 137). Open from the player run: sailing readouts show on foot; portraits alike; faint message log; no controls page.

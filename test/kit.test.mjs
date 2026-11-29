@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { folkPos, sectorIslands, sectorEnemies, islandHeight, walkHeight, islandTown, townsfolk, questWorld, gatePos, dockDist, WALL_R, zoneAt, GATE_HALF } from '../src/gen/world.js';
 import { buildContours, levelsOf } from '../src/gen/terrain.js';
 import { islandProps } from '../src/gen/props.js';
-import { newGame, step, interact, prompt, groundAt, canStand, toggleAuto, toggleRow, bestTrim, trimInfo, hullHit } from '../src/rules/game.js';
+import { newGame, step, interact, prompt, groundAt, canStand, toggleAuto, toggleRow, bestTrim, trimInfo, hullHit, contractsFor, signContract as takeContract, settleBoard, handIn } from '../src/rules/game.js';
 import { buy, sell, repair, buyShip, buyFood, buyRam, cargoCount } from '../src/rules/trade.js';
 import { sailEfficiency, windAt, windBias } from '../src/rules/sea.js';
 import { QUESTS } from '../src/rules/quests.js';
+import { board } from '../src/rules/hunt.js';
 import { serialize, deserialize } from '../src/rules/save.js';
 
 const SEED = 1717, TAU = Math.PI * 2;
@@ -143,9 +144,10 @@ test('trading respects gold, hold space and the buy/sell spread', () => {
   s.gold = 1000; const n = buy(s, port, port.cheap, 5); assert.equal(n, 5); const g0 = s.gold; sell(s, port, port.cheap, 5); assert.ok(s.gold - g0 < 5 * 200 && cargoCount(s) === 0);
   s.hull = 50; s.ship = {}; s.gold = 1000; assert.equal(repair(s), 50); assert.equal(s.hull, 100);
 });
+const onlooker = (s) => s.enemies.set('eye', { id: 'eye', seed: 11, kind: 'navy', name: 'Onlooker', x: s.ship.x + 250, z: s.ship.z, yaw: 0, speed: 0, hp: 75, maxHp: 75, cd: [99, 99] });
 test('combat: broadside sinks an enemy, pays out, and sinking a peaceful ship earns a bounty', () => {
   const s = newGame(SEED); s.ship = { x: 0, z: 0, yaw: 0, speed: 0, sail: 0, cd: [0, 0] }; s.mode = 'ship'; s.gold = 0;
-  s.enemies.set('t', { id: 't', seed: 3, kind: 'trader', name: 'Test', x: 0, z: 30, yaw: 0, speed: 0, hp: 20, cd: [99, 99] });
+  s.enemies.set('t', { id: 't', seed: 3, kind: 'trader', name: 'Test', x: 0, z: 30, yaw: 0, speed: 0, hp: 20, cd: [99, 99] }); onlooker(s);
   for (let i = 0; i < 60 * 14 && s.enemies.has('t'); i++) { const e = s.enemies.get('t'); e.x = s.ship.x; e.z = s.ship.z + 30; step(s, { fireR: true }); }
   assert.equal(s.kills, 1); assert.ok(s.gold >= 80); assert.ok(s.bounty >= 1);
 });
@@ -161,18 +163,28 @@ test('the whole story can be played through, start to finish', () => {
   assert.equal(buyFood(s, 15), 15);
   const d = home.port.dock, mid = { x: (d.x0 + d.x1) / 2, z: (d.z0 + d.z1) / 2 };
   s.foot = { x: mid.x, z: mid.z, y: 0.55, yaw: 0 }; r = interact(s); assert.equal(r.type, 'board'); tick(); assert.equal(s.quest, 2);
+  // 3-4. a blade, then the story's delivery from the home tavern to the sailor's town
+  s.weapons.sword = true; tick(); assert.equal(s.quest, 3);
+  const job = contractsFor(s, home)[0]; assert.equal(job.id, 'lesson-passage'); assert.ok(takeContract(s, job)); settleBoard(s, isl0(q.sailor)); tick(); assert.equal(s.quest, 4);
   assert.ok(prompt(s) === null || typeof prompt(s) === 'string');
   // 3. sailor: sail to the informant's port, go ashore, talk
   const goto = (p) => { s.ship.x = p.x; s.ship.z = p.z; s.ship.speed = 0; s.mode = 'ship'; };
   goto(q.sailor); s.ship.x = isl0(q.sailor).port.berth.x; s.ship.z = isl0(q.sailor).port.berth.z; assert.equal(interact(s).type, 'ashore', 'must be able to land next to a dock');
   const isl = sectorIslands(SEED, Math.floor(q.sailor.x / 600), Math.floor(q.sailor.z / 600)).find((i) => i.id === q.sailor.id);
-  stand(islandTown(isl).npcs.find((n) => n.kind === 'sailor')); r = interact(s); assert.equal(r.type, 'npc'); tick(); assert.equal(s.quest, 3);
+  stand(islandTown(isl).npcs.find((n) => n.kind === 'sailor')); r = interact(s); assert.equal(r.type, 'npc'); tick(); assert.equal(s.quest, 5);
+  // 6. trade: buy where it is cheap and sell where it is dear until 100 gold has been made
+  s.gold += 2000; for (let i = 0; i < 20 && s.quest === 5; i++) { s.market = {}; assert.ok(buy(s, { ...home.port, iid: 'a', cheap: 'silk', dear: 'rum' }, 'silk', 2)); sell(s, { ...home.port, iid: 'b', cheap: 'rum', dear: 'silk' }, 'silk', 2); tick(); }
+  assert.equal(s.quest, 6, 'traded ' + s.traded);
   // 4-5. raiders and treasure
-  s.killsBy.raider = 2; tick(); assert.equal(s.quest, 4); s.found.add('x'); tick(); assert.equal(s.quest, 5);
+  s.killsBy.raider = 2; tick(); assert.equal(s.quest, 7);
+  // 8. the wanted man in Port Haven: on the board, beaten, bound, handed in
+  const man = board(s)[0]; assert.equal(man.id, 'w999'); assert.equal(man.island.id, home.id); s.hunts[man.id] = { st: 'free', hp: man.hp }; s.prisoner = man.id; s.hunts[man.id].st = 'bound'; assert.ok(handIn(s, home) > 0); tick(); assert.equal(s.quest, 8); assert.ok(!board(s).some((w) => w.id === 'w999'));
+  s.crew = [{ id: 'c', name: 'Hand', role: 'sailor', wage: 4, morale: 70, seed: 1 }]; tick(); assert.equal(s.quest, 9);
+  s.found.add('x'); tick(); assert.equal(s.quest, 10);
   // 6-7. the outpost: warden, then the ram
   const fi = sectorIslands(SEED, Math.floor(q.frost.x / 600), Math.floor(q.frost.z / 600)).find((i) => i.special);
-  stand(islandTown(fi).npcs.find((n) => n.kind === 'warden')); r = interact(s); assert.equal(r.panel, 'warden'); tick(); assert.equal(s.quest, 6);
-  s.gold = 900; assert.ok(buyRam(s)); tick(); assert.equal(s.quest, 7);
+  stand(islandTown(fi).npcs.find((n) => n.kind === 'warden')); r = interact(s); assert.equal(r.panel, 'warden'); tick(); assert.equal(s.quest, 11);
+  s.gold = 900; assert.ok(buyRam(s)); tick(); assert.equal(s.quest, 12);
   // 8. the wall: without a ram the gate holds; with one at speed it breaks
   const g = gatePos(SEED); s.mode = 'ship';
   Object.assign(s.ship, { x: Math.cos(g.angle) * (WALL_R - 22), z: Math.sin(g.angle) * (WALL_R - 22), yaw: g.angle, speed: 9, sail: 1 });
@@ -331,7 +343,7 @@ test('shipyard: upgrades trade the old ship in, need the ship at the dock, never
 
 test('the raider hunt is always doable, and sunk ships are replaced out of sight', () => {
   const g = newGame(1717), home = sectorIslands(1717, 0, 0)[0];
-  buyShip(g, home); buyFood(g, 15); g.mode = 'ship'; g.quest = 3; g.ship.x += 500; g.ship.z += 500; // "Clear the Lanes"
+  buyShip(g, home); buyFood(g, 15); g.mode = 'ship'; g.quest = QUESTS.findIndex((q) => q.id === 'raiders'); g.ship.x += 500; g.ship.z += 500; // "Clear the Lanes"
   for (let i = 0; i < 60 * 30; i++) step(g, {}, 1 / 60);
   const near = () => [...g.enemies.values()].filter((e) => e.kind === 'raider' && e.hp > 0 && Math.hypot(e.x - g.ship.x, e.z - g.ship.z) < 600).length;
   assert.ok(near() >= 2, 'two raiders within reach, got ' + near());
@@ -622,7 +634,7 @@ test('boarding: losing the deck fight throws you back on your own ship a tenth p
   assert.equal(grapple(g).type, 'deck'); assert.equal(interact(g).type, 'board'); assert.equal(g.mode, 'ship', 'F cuts the grapples');
 });
 test('boarding: a peaceful ship is piracy; a wanted captain can be subdued, bound and handed in; a save mid-fight loads at sea', async () => {
-  const { g, e, step } = await sail('trader'); const { grapple, interact, handIn } = await import('../src/rules/game.js'); const { board } = await import('../src/rules/hunt.js'); const wr0 = g.rep.world; grapple(g);
+  const { g, e, step } = await sail('trader'); const { grapple, interact, handIn } = await import('../src/rules/game.js'); const { board } = await import('../src/rules/hunt.js'); const wr0 = g.rep.world; onlooker(g); grapple(g);
   assert.ok(g.bountyGold >= 150 && g.rep.world === wr0 - 10, 'piracy'); const s2 = deserialize(serialize(g)); assert.equal(s2.mode, 'ship'); assert.equal(s2.deck, null);
   // wanted captain: use a raider whose captain is on the board
   const w = board(newGame(SEED)).find((q) => q.kind === 'ship'); if (!w) return; const q = newGame(SEED), home = sectorIslands(SEED, 0, 0)[0]; buyShip(q, home); q.mode = 'ship'; q.hunts = {};
@@ -865,7 +877,7 @@ test('asgard lore: boards, tavern, sailor, warden and villagers carry rumours fr
   assert.equal(asgardLine(s, 5, 1), asgardLine(s, 5, 1), 'stable'); const seen = new Set(); for (let i = 0; i < 80; i++) seen.add(asgardLine(s, i * 977, i)); assert.ok(seen.size >= 6, 'variety'); assert.ok(![...seen].some((l) => /Asgard/.test(l) && false));
   const tav = islandTown(home).npcs.find((q) => q.kind === 'tavern'); assert.ok(dialog(s, tav).lines.some((l) => l.length > 30 && !/Another round/.test(l)));
   const vs = townsfolk ? 1 : 1; assert.ok(vs); const v = { kind: 'villager', seed: 12345, id: 'v' }; assert.ok(dialog(s, v).lines[0].length > 5);
-  s.quest = 3; assert.equal(stageOf(s), 1); s.quest = 6; assert.equal(stageOf(s), 2); s.flags.crossed = true; assert.equal(stageOf(s), 3);
+  s.quest = 5; assert.equal(stageOf(s), 1); s.quest = 11; assert.equal(stageOf(s), 2); s.flags.crossed = true; assert.equal(stageOf(s), 3);
   const named = new Set(); for (let i = 0; i < 200; i++) { s.quest = 0; s.flags.crossed = false; named.add(/Asgard/.test(asgardLine(s, i, 0))); } assert.ok(named.has(false), 'stage 0 whispers never name it');
   const w = islandTown(sectorIslands(SEED, Math.floor(questWorld(SEED).frost.x / 600), Math.floor(questWorld(SEED).frost.z / 600)).find((i) => i.special)).npcs.find((q) => q.kind === 'warden'); assert.ok(dialog(s, w).lines.length >= 2);
 });

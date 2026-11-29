@@ -7,7 +7,7 @@ import { GOODS } from '../gen/world.js';
 import { issueOf } from './news.js';
 import { localRep, shunned, deed, addLocal } from './rep.js';
 
-export const MAX_ACTIVE = 3, OFFERS = 3;
+export const MAX_ACTIVE = 3, OFFERS = 3, PASSAGE = 'lesson-passage'; // PASSAGE: the delivery the story asks for, offered until it is done
 const five = (v) => Math.round(v / 5) * 5;
 export const payMult = (s, id) => 1 + Math.max(-0.2, Math.min(0.2, localRep(s, id) / 500));
 export const active = (s) => (s.contracts = Array.isArray(s.contracts) ? s.contracts : []);
@@ -40,7 +40,7 @@ export function settle(s, isl, say) {
   let total = 0;
   for (const c of [...active(s)]) {
     if (!ready(s, c, isl)) continue;
-    active(s).splice(active(s).indexOf(c), 1); done(s)[c.id] = 1; s.gold += c.pay; total += c.pay; deed(s, 'contract', c.from); if (c.type === 'deliver') deed(s, 'contract', isl.id, 0.5);
+    active(s).splice(active(s).indexOf(c), 1); done(s)[c.id] = 1; if (c.id === PASSAGE) s.flags.passage = true; s.gold += c.pay; total += c.pay; deed(s, 'contract', c.from); if (c.type === 'deliver') deed(s, 'contract', isl.id, 0.5);
     say(s, `${c.type === 'cull' ? 'The tavern keeper counts the wrecks' : 'The crates are signed for'}: ${c.pay} gold.`); s.events?.push({ type: 'coin' });
   }
   return total;

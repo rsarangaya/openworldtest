@@ -7,7 +7,7 @@ const packRealms = (r) => r && Object.fromEntries(Object.entries(r).map(([k, v])
 const unpackRealms = (r) => r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { ...v, found: new Set(v.found), dead: new Set(v.dead) }]));
 export const serialize = (s) => JSON.stringify({ ...s, realms: packRealms(s.realms), cine: undefined, warp: undefined, serpent: undefined, kraken: undefined, cyclops: undefined, hydra: undefined, harpies: undefined, draugr: undefined, dive: undefined, raid: undefined, thief: undefined, burgle: undefined, ...(s.deck ? { mode: 'ship' } : {}), deck: null, found: [...s.found], dead: [...s.dead], enemies: undefined, guards: [], foes: [], qa: null, ward: null, fallen: [], sinking: [], fx: [], sunkT: undefined, sunkSplash: undefined, shots: [], events: [], targets: undefined });
 export function deserialize(json) {
-  const o = JSON.parse(json); if (o.realm) setSeedTheme(o.seed, o.realm); const base = newGame(o.baseSeed || o.seed);
+  const o = JSON.parse(json); if (!o.qv) o.quest = [0, 1, 4, 6, 9, 10, 11, 12, 13][o.quest || 0] ?? 13; o.qv = 2; if (o.realm) setSeedTheme(o.seed, o.realm); const base = newGame(o.baseSeed || o.seed);
   const s = { ...base, ...o, found: new Set(o.found), dead: new Set(o.dead), realms: unpackRealms(o.realms), cine: null, warp: null, enemies: new Map(), shots: [], events: [], targets: questWorld(o.seed) };
   s.over = false; s.deck = null; s.foes = []; s.qa = null; s.fallen = []; if (s.comp) delete s.comp.x; for (const q of Object.values(s.npcs || {})) delete q.away; s.guards = []; s.sinking = []; s.fx = []; s.alerted = false; s.ending = false; if (o.seed !== base.seed) s.targets = questWorld(o.seed);
   freeFoot(s);

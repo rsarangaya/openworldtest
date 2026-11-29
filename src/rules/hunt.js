@@ -11,7 +11,7 @@ export const RANKS = [[0, 'Civilian'], [1, 'Deputy'], [3, 'Constable'], [6, 'Mar
 export const rankOf = (n) => { let r = RANKS[0]; for (const q of RANKS) if (n >= q[0]) r = q; return r[1]; };
 export const rankIndex = (n) => { let i = 0; RANKS.forEach((q, k) => { if (n >= q[0]) i = k; }); return i; };
 export const payBonus = (n) => 1 + 0.1 * rankIndex(n); // lawmen of rank earn more per head
-export const SUBDUED_AT = 0.25, FOOT_HP = 40;
+export const SUBDUED_AT = 0.25, FOOT_HP = 40, LESSON_ID = 'w999'; // the story's first wanted man (rules/quests.js)
 
 const seedCache = new Map();
 const hideouts = (seed) => {
@@ -26,6 +26,7 @@ const wcache = new Map();
 // the i-th wanted person of this world
 export function wanted(seed, i) {
   const k = seed + ':' + i; let w = wcache.get(k); if (w) return w;
+  if (i === 999) { const isl = sectorIslands(seed, 0, 0).find((q) => q.port?.home); w = { id: LESSON_ID, i, kind: 'foot', name: captainName(rngFor(seed, 8999), themeOf(seed)), crime: 'theft', reward: 120, dead: 70, aliveOnly: false, island: isl, where: isl.port.name, x: isl.x, z: isl.z, seed: 4242, hp: 24, soft: true }; wcache.set(k, w); return w; }
   const r = rngFor(seed, 8200 + i), { out, ships } = hideouts(seed), onShip = i % 4 === 3 && ships.length > 0;
   const reward = Math.round((100 + r() * 200 + i * 6) / 10) * 10; // later names pay more
   if (onShip) { const e = pick(r, ships); w = { id: 'w' + i, i, kind: 'ship', name: e.captain, crime: 'piracy', reward, dead: reward, aliveOnly: false, enemyId: e.id, ship: e.name, where: 'at sea', x: e.x, z: e.z, hp: 0 }; }
@@ -38,7 +39,7 @@ export const RESOLVED = new Set(['killed', 'jailed']);
 export const resolved = (s, id) => RESOLVED.has(s.hunts?.[id]?.st);
 // the notice-board listing: the first BOARD_N targets not yet killed or jailed
 export function board(s) {
-  const out = []; for (let i = 0; i < 400 && out.length < BOARD_N; i++) { const w = wanted(s.seed, i); if (!resolved(s, w.id)) out.push(w); }
+  const out = s.flags?.lessonWanted && (s.realm || 'terra') === 'terra' && !resolved(s, LESSON_ID) ? [wanted(s.seed, 999)] : []; for (let i = 0; i < 400 && out.length < BOARD_N; i++) { const w = wanted(s.seed, i); if (!resolved(s, w.id)) out.push(w); }
   return out;
 }
 export const byId = (s, id) => { const m = /^w(\d+)$/.exec(id || ''); return m ? wanted(s.seed, +m[1]) : null; };

@@ -9,7 +9,7 @@ import { board, byId, SUBDUED_AT, payBonus, rankOf } from './hunt.js';
 import { shipParams } from '../gen/mesh.js';
 import { explore, visit, learn, mapOf } from './map.js';
 import { hamletOffer } from './hamlet.js';
-import { stepContracts, offers as contractOffers, accept as acceptContract, settle as settleContracts, abandon as abandonContract, active as activeContracts, progress as contractProgress } from './contracts.js';
+import { stepContracts, offers as contractOffers, accept as acceptContract, settle as settleContracts, abandon as abandonContract, active as activeContracts, progress as contractProgress, PASSAGE } from './contracts.js';
 import { realmOf, enterRealm, destinationAt, OUTER_EDGE, EDGE_HINT, RIM_EXIT, CINE_S, CINE_BREAK, WARP_S, bearing, gateOf, gateAngleOf } from './realm.js';
 import { REALMS } from './map.js';
 import { clearWorldCaches } from '../gen/world.js';
@@ -25,13 +25,14 @@ import { crewOf, stepCrew, sailorMul, reloadMul, trimFloor, lose, cheer, ALLY_MA
 import { speedMul, gunMul, rowMul, level, shotNow, ammoOf, AMMO, SWIVEL_RANGE, SWIVEL_DMG, SWIVEL_CD } from './parts.js';
 import { cargoCount } from './trade.js';
 import { shipOf } from './ships.js';
-import { advanceQuests, dialog, currentQuest } from './quests.js';
+import { advanceQuests, dialog, currentQuest, skipQuest } from './quests.js';
 import { shopsShut, isNight, nowHour } from './daynight.js';
 import { trackedQuest } from './track.js';
 import { hash, rngFor } from '../gen/rng.js';
 import { shipName, captainName } from '../gen/names.js';
 import { islandProps, LANDMARK } from '../gen/props.js';
 import { townsfolk, folkPos } from '../gen/world.js';
+import { witnessed, seenAtSea, TELL_S } from './witness.js';
 import { eventFor, EVENTS } from './events.js';
 import { stepSerpent, shotSerpent, nearLair, compassWord } from './serpent.js';
 import { stepDraugr, nearBarrow, shotMul } from './draugr.js';
@@ -53,7 +54,7 @@ export function newGame(seed = 1717) {
   const targets = questWorld(seed), home = sectorIslands(seed, 0, 0)[0], plaza = islandTown(home).plaza;
   const s = {
     seed, t: 0, mode: 'foot', gold: 500, food: 0, hull: 100, maxHull: 100, hold: 20, cargo: {}, upgrades: {}, flags: {}, found: new Set(), dead: new Set(),
-    kills: 0, killsBy: {}, npcs: {}, murders: 0, rep: { world: 0, local: {} }, bounty: 0, bountyGold: 0, weapon: 'fists', weapons: {}, jailUntil: -1, fleet: [], fleetOrder: 'follow', crew: [], payT: 0, towns: {}, bombard: false, foes: [], side: [], sdone: {}, comp: null, qa: null, fallen: [], ev: null, parts: {}, ammo: { chain: 0, fire: 0 }, shot: 'round', deck: null, hunts: {}, handed: 0, jailed: {}, prisoner: null, hp: 100, maxHp: 100, hurtT: -99, guards: [], sinking: [], fx: [], hitT: -99, alert: {}, guardT: {}, quest: 0, targets, ship: null, foodT: 0, msgT: 0,
+    kills: 0, killsBy: {}, npcs: {}, murders: 0, rep: { world: 0, local: {} }, bounty: 0, bountyGold: 0, weapon: 'fists', weapons: {}, jailUntil: -1, fleet: [], fleetOrder: 'follow', crew: [], payT: 0, towns: {}, bombard: false, foes: [], side: [], sdone: {}, comp: null, qa: null, fallen: [], ev: null, parts: {}, ammo: { chain: 0, fire: 0 }, shot: 'round', deck: null, hunts: {}, handed: 0, jailed: {}, prisoner: null, hp: 100, maxHp: 100, hurtT: -99, guards: [], sinking: [], fx: [], hitT: -99, alert: {}, guardT: {}, quest: 0, qv: 2, targets, ship: null, foodT: 0, msgT: 0,
     foot: { x: plaza.x, z: plaza.z, y: plaza.y, yaw: 0, vy: 0 }, wind: windAt(0), enemies: new Map(), shots: [], log: [], events: [], over: false, ending: false,
   };
   const sw = islandTown(home).npcs.find((n) => n.kind === 'shipwright'); if (sw) s.foot.yaw = Math.atan2(sw.z - plaza.z, sw.x - plaza.x);
@@ -127,13 +128,20 @@ export const npcMax = (kind) => (kind === 'villager' ? 20 : kind === 'warden' ? 
 export const npcAlive = (s, id) => { if (s.towns && id[0] === 'v') { const c = id.indexOf(':'); if (c > 0 && s.towns[id.slice(1, c)]) { const st = townState(s, id.slice(1, c)); if (st >= 2 || (st === 1 && (+id.slice(c + 1) & 1))) return false; } } const q = s.npcs?.[id]; if (q?.away && !q.dead) return false; if (!q || !q.dead) return true; if (s.t - q.t >= REOPEN) { delete s.npcs[id]; return true; } return false; };
 export const CORPSE_S = 9; // how long a body lies where it fell before it is gone
 function hurtNpc(s, id, kind, name, seed, dmg, isl, px = 0, pz = 0) {
-  s.npcs ||= {}; const was = (s.npcs[id] || {}).dead; deed(s, 'hurt', isl?.id); crime(s, isl, 5, false); const q = (s.npcs[id] ||= { hp: npcMax(kind) }); q.hp -= dmg; q.hit = s.t;
+  s.npcs ||= {}; const seen = witnessed(s, isl, px, pz, id, npcAlive, weaponOf(s).ranged); if (isl?.port) { const u = ((s.unseen ||= {})[id] ||= { isl: isl.id, x: px, z: pz, gold: 0 }); u.gold += 5; u.t = s.t; if (seen) report(s, id, isl); } const q = (s.npcs[id] ||= { hp: npcMax(kind) }); q.hp -= dmg; q.hit = s.t;
   if (q.hp > 0) { if (isl && fighterOf(s.seed, id, kind) && !q.away) { spawnFoe(s, id, kind, name, seed, isl, px, pz, false); return; } if (kind !== 'villager' && s.t - (s.callT || -99) > 6) { s.callT = s.t; say(s, name + ': "Stop! Someone help!"'); } return; }
-  deed(s, kind === 'villager' ? 'killVillager' : kind === 'warden' ? 'killWarden' : 'killShopkeeper', isl?.id); crime(s, isl, kind === 'villager' ? 60 : kind === 'warden' ? 200 : 120, true); if (shunned(s, isl?.id)) say(s, 'The whole town turns against you.');
+  if (s.unseen) delete s.unseen[id]; // the dead tell nothing
+  if (seen) { deed(s, kind === 'villager' ? 'killVillager' : kind === 'warden' ? 'killWarden' : 'killShopkeeper', isl?.id); crime(s, isl, kind === 'villager' ? 60 : kind === 'warden' ? 200 : 120, true); if (shunned(s, isl?.id)) say(s, 'The whole town turns against you.'); } else if (isl?.port) say(s, 'Nobody saw it.');
   q.dead = true; q.t = s.t; q.x = px; q.z = pz; q.y = groundAt(s, px, pz); q.kind = kind; q.seed = seed; spray(s, px, q.y + 1.2, pz, 8, 1.2); s.murders = (s.murders || 0) + 1; const loot = kind === 'villager' ? 3 + (seed % 8) : kind === 'warden' ? 60 : 20 + (seed % 40); s.gold += loot;
   say(s, `You killed ${name}. You take ${loot} gold from the body.`); if (kind !== 'villager') say(s, 'The shop is shut. Someone will take it over in time.'); s.events.push({ type: 'kill' });
 }
 
+// the victim (or someone who saw) tells the guards: the blows you landed become a crime
+function report(s, id, isl) { const u = s.unseen?.[id]; if (!u) return; delete s.unseen[id]; deed(s, 'hurt', isl.id); crime(s, isl, u.gold, false); }
+// a hurt person you leave alive tells on you once you have let them be for TELL_S seconds (not while they are still fighting you)
+function stepUnseen(s) {
+  for (const id in s.unseen || {}) { const u = s.unseen[id]; if (s.t - u.t < TELL_S || s.foes.some((o) => o.id === id)) continue; const isl = islandsAt(s, u.x, u.z).find((i) => i.id === u.isl); if (!isl || !npcAlive(s, id)) delete s.unseen[id]; else report(s, id, isl); }
+}
 // ---------------------------------------------------------------- the law: a crime on a port island raises the alarm; guards (the island's wardens) hunt you on foot, a lost fight is an arrest.
 export const GUARD_HP = 60, GUARD_HIT = 6, GUARD_SPEED = 3.5, ALERT_S = 120, WANTED_AT = -25;
 const guardCount = (s, isl) => Math.max(1, (isl.tier === 'city' ? 4 : isl.tier === 'town' ? 3 : 2) + extraGuards(isl.style) + (isNight(nowHour(s)) ? 1 : 0)); // the night watch: one more guard after dark
@@ -300,7 +308,7 @@ function stepHunts(s, dt) {
     const d = Math.hypot(f.x - h.x, f.z - h.z); h.face = Math.atan2(f.z - h.z, f.x - h.x); h.cd = Math.max(0, (h.cd ?? 0.8) - dt);
     if (s.jailUntil > s.t || (d > 16 && h.hp >= w.hp)) continue; // a wanted man minds his own business until you come close or hit him
     if (d > 1.9) walkToward(s, h, f.x, f.z, HUNT_SPEED * dt);
-    else if (h.cd <= 0) { h.cd = 1.2; h.atk = s.t; s.hp -= HUNT_HIT; s.hurtT = s.t; s.events.push({ type: 'hit' }); }
+    else if (h.cd <= 0) { h.cd = 1.2; h.atk = s.t; s.hp -= w.soft ? 2 : HUNT_HIT; s.hurtT = s.t; s.events.push({ type: 'hit' }); }
   }
   if (s.hp <= 0 && !s.guards.length && !s.deck) { for (const o of s.foes) { if (s.npcs[o.id]) s.npcs[o.id].away = false; } s.foes = []; // knocked senseless by a wanted man or a hidden fighter: you wake in the street, lighter in the purse
     const isl = here.find((i) => i.port), lost = Math.floor(s.gold * 0.1); s.gold -= lost; s.hp = s.maxHp * 0.5; freePrisoner(s, 'Your prisoner escapes while you lie senseless.');
@@ -321,12 +329,14 @@ const inDeck = (e, u, v, pad) => { const { L, B } = dims(e); return u > -0.78 * 
 const mastU = (e) => { const p = shipParams(e.seed, e.kind), L = p.L; return p.masts === 1 ? [0.1 * L] : Array.from({ length: p.masts }, (_, k) => (-0.35 + 0.85 * (k / (p.masts - 1))) * L); };
 export const onDeck = (s, x, z, pad = 0) => { const e = deckShip(s); if (!e) return false; const [u, v] = toLocal(e, x, z); return inDeck(e, u, v, pad) && (pad === 0 || !mastU(e).some((m) => Math.hypot(u - m, v) < 0.55 + pad * 0.3)); };
 const nearestShip = (s) => { let best = null, bd = GRAPPLE_RANGE; if (!s.ship) return null; for (const e of s.enemies.values()) { if (e.hp <= 0) continue; const d = Math.hypot(e.x - s.ship.x, e.z - s.ship.z); if (d < bd) { bd = d; best = e; } } return best; };
+function piracy(s) { s.bounty = Math.max(s.bounty, 1); s.bountyGold = (s.bountyGold || 0) + 150; deed(s, 'piracy'); say(s, 'Piracy! Boarding a peaceful ship is a crime.'); }
+const tellTale = (s) => { if (s.deck?.unseen) { s.deck.unseen = false; piracy(s); } }; // her crew live to report you
 export function grapple(s) {
   if (s.mode !== 'ship' || !s.ship || s.deck || s.sunkT !== undefined) return { type: 'none' };
   const e = nearestShip(s); if (!e) { say(s, 'No ship close enough to grapple. Come alongside (within ' + GRAPPLE_RANGE + ').'); return { type: 'none' }; }
   if (e.kind === 'draugr') { say(s, 'Your boarders will not go near her: the dead crew stand at the rail and stare. Burn her instead.'); return { type: 'none' }; }
   const k = KINDS[e.kind], lawful = isHostile(s, e), { L, B } = dims(e), c = shipOf(s), p = s.ship;
-  if (!lawful) { s.bounty = Math.max(s.bounty, 1); s.bountyGold = (s.bountyGold || 0) + 150; deed(s, 'piracy'); say(s, 'Piracy! Boarding a peaceful ship is a crime.'); } else deed(s, 'boardHostile');
+  const unseen = !lawful && !seenAtSea(s, e.x, e.z, e); if (lawful) deed(s, 'boardHostile'); else if (unseen) say(s, 'No other sail in sight. Take her, and nobody will know.'); else piracy(s);
   const [, pv] = toLocal(e, p.x, p.z), side = pv < 0 ? -1 : 1, off = 0.6 * B + c.B + 1.6, [wx, wz] = toWorld(e, 0, side * off);
   p.x = wx; p.z = wz; p.yaw = e.yaw; p.speed = 0; e.speed = 0; e.grappled = true; s.auto = false;
   const [fx, fz] = toWorld(e, -0.66 * L, 0), w = board(s).find((t) => t.kind === 'ship' && t.enemyId === e.id), n = NDEF[e.kind] || 3, defs = [];
@@ -336,14 +346,14 @@ export function grapple(s) {
   if (w) { const h = huntOf(s, w); if (h.st === 'free') h.hp = CAPTAIN_HP; }
   const allies = crewOf(s).filter((c) => !c.captain).slice(0, ALLY_MAX).map((c, i) => ({ cid: c.id, name: c.name, seed: c.seed, hp: 30, max: 30, u: -0.6 * L - 0.1 * i, v: (i % 2 ? 1 : -1) * 0.22 * B, cd: 1, st: 'free' }));
   for (const a of allies) { const [x, z] = toWorld(e, a.u, a.v); a.x = x; a.z = z; a.y = DECK_Y; }
-  s.deck = { id: e.id, defs, allies, wid: w ? w.id : null, won: false, lawful, t0: s.t };
+  s.deck = { id: e.id, defs, allies, wid: w ? w.id : null, won: false, lawful, unseen, t0: s.t };
   s.mode = 'foot'; s.foot = { x: fx, z: fz, y: DECK_Y, yaw: e.yaw, vy: 0 };
   say(s, `Grapples thrown! You leap aboard the ${k.label.toLowerCase()} ${e.name}. Captain ${s.deck.defs[n].name} and ${n} crew.`); s.events.push({ type: 'grapple', yaw: e.yaw });
   return { type: 'deck' };
 }
 function leaveDeck(s) { s.deck = null; s.mode = 'ship'; if (s.ship) s.ship.speed = 0; s.foot.vy = 0; }
 export function retreat(s) {
-  const e = deckShip(s); if (e) e.grappled = false; leaveDeck(s); say(s, 'You cut the grapples and swing back to your ship.'); return { type: 'board' };
+  const e = deckShip(s); if (e) e.grappled = false; tellTale(s); leaveDeck(s); say(s, 'You cut the grapples and swing back to your ship.'); return { type: 'board' };
 }
 function hitDefender(s, d, dmg) {
   d.hp -= dmg; d.hitT = s.t; d.aggro = true; spray(s, d.x, DECK_Y + 1.3, d.z, 4);
@@ -373,7 +383,7 @@ function stepDeck(s, dt) {
     const [x, z] = toWorld(e, a.u, a.v); a.x = x; a.z = z; a.y = DECK_Y;
   }
   if (s.hp <= 0) { // beaten back: you wake aboard your own ship, a tenth poorer, the fight is over for now
-    const lost = Math.floor(s.gold * 0.1); s.gold -= lost; s.hp = s.maxHp * 0.5; e.grappled = false; freePrisoner(s, 'Your prisoner is lost in the scramble.'); leaveDeck(s); say(s, `They throw you back onto your own deck, ${lost} gold lighter.`); s.events.push({ type: 'arrest', yaw: s.foot.yaw }); return;
+    const lost = Math.floor(s.gold * 0.1); s.gold -= lost; s.hp = s.maxHp * 0.5; e.grappled = false; freePrisoner(s, 'Your prisoner is lost in the scramble.'); tellTale(s); leaveDeck(s); say(s, `They throw you back onto your own deck, ${lost} gold lighter.`); s.events.push({ type: 'arrest', yaw: s.foot.yaw }); return;
   }
   if (!D.won && !D.defs.some((d) => d.st === 'free')) { D.won = true; cheer(s); say(s, 'The deck is yours! Press F to decide her fate.'); s.events.push({ type: 'won' }); }
 }
@@ -424,11 +434,13 @@ export function prizeInfo(s) {
 export function finishBoarding(s, how) {
   const e = deckShip(s), P = prizeInfo(s); if (!e || !P || !s.deck.won) return false;
   if (how === 'keep' && !canKeep(s)) return false;
+  if (s.deck.unseen && seenAtSea(s, e.x, e.z, e)) tellTale(s);
+  const known = !P.lawful && !s.deck.unseen;
   sideShip(s, e, true, G);
   const gold = how === 'claim' ? P.claim : how === 'scuttle' ? P.scuttle : P.gold; s.gold += gold;
   if (how !== 'scuttle' && P.n) s.cargo[P.good] = (s.cargo[P.good] || 0) + P.n;
-  if (how === 'keep') { addPrize(s, e); s.gold -= gold; if (!P.lawful) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); } s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile'); s.dead.add(e.id); s.enemies.delete(e.id); say(s, `${e.name} joins your fleet under ${s.crew.find((c) => c.captain)?.name || 'a new captain'}. Press T to give the fleet orders.`); leaveDeck(s); s.events.push({ type: 'coin' }); return true; }
-  if (how === 'claim' && !P.lawful) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); }
+  if (how === 'keep') { addPrize(s, e); s.gold -= gold; if (known) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); } s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile'); s.dead.add(e.id); s.enemies.delete(e.id); say(s, `${e.name} joins your fleet under ${s.crew.find((c) => c.captain)?.name || 'a new captain'}. Press T to give the fleet orders.`); leaveDeck(s); s.events.push({ type: 'coin' }); return true; }
+  if (how === 'claim' && known) { s.bountyGold = (s.bountyGold || 0) + 300; s.bounty = Math.max(s.bounty, 1); }
   if (how === 'scuttle') s.sinking.push({ id: e.id, kind: e.kind, seed: e.seed, x: e.x, z: e.z, yaw: e.yaw, speed: 0, t0: s.t });
   s.enemies.delete(e.id); s.dead.add(e.id); s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1; if (P.lawful) deed(s, 'sunkHostile');
   say(s, `${how === 'claim' ? 'Prize crew take her' : how === 'scuttle' ? 'You scuttle her' : 'You strip her hold'}: +${gold} gold${how !== 'scuttle' && P.n ? `, ${P.n} ${P.good}` : ''}.`);
@@ -448,7 +460,7 @@ function swing(s) {
   if (hitRaider(s, w, f, fx, fz, H)) { s.events.push({ type: 'slash', hit: true, w: s.weapon, swing: true }); return; }
   if (hitThief(s, w, f, fx, fz, H)) { s.events.push({ type: 'slash', hit: true, w: s.weapon, swing: true }); return; }
   if (s.deck && !s.deck.won) for (const d of s.deck.defs) { if (d.st !== 'free') continue; const dx = d.x - f.x, dz = d.z - f.z, dd = Math.hypot(dx, dz); if (dd < w.reach && dd < bd && (dx * fx + dz * fz) / (dd || 1) > w.cone * 0.6) { hitDefender(s, d, w.dmg); s.events.push({ type: 'slash', hit: true, w: s.weapon, swing: true }); return; } }
-  for (const g of s.guards) { const dx = g.x - f.x, dz = g.z - f.z, d = Math.hypot(dx, dz); if (d < w.reach && d < bd && (dx * fx + dz * fz) / (d || 1) > w.cone * 0.6) { bd = d; g.hp -= w.dmg; g.hitT = s.t; spray(s, g.x, g.y + 1.3, g.z, 4); s.events.push({ type: 'slash', hit: true, w: s.weapon, swing: true }); if (g.hp <= 0) { deed(s, 'killWarden', g.isl, 0.5); s.bountyGold += 150; s.bounty = Math.max(s.bounty, 1); say(s, 'You cut down a guard.'); s.events.push({ type: 'kill' }); } return; } }
+  for (const g of s.guards) { const dx = g.x - f.x, dz = g.z - f.z, d = Math.hypot(dx, dz); if (d < w.reach && d < bd && (dx * fx + dz * fz) / (d || 1) > w.cone * 0.6) { bd = d; g.hp -= w.dmg; g.hitT = s.t; spray(s, g.x, g.y + 1.3, g.z, 4); s.events.push({ type: 'slash', hit: true, w: s.weapon, swing: true }); if (g.hp <= 0) { const seen = witnessed(s, islandsAt(s, g.x, g.z).find((i) => i.id === g.isl), g.x, g.z, g.id, npcAlive, w.ranged); if (seen) { deed(s, 'killWarden', g.isl, 0.5); s.bountyGold += 150; s.bounty = Math.max(s.bounty, 1); } say(s, seen ? 'You cut down a guard.' : 'You cut down a guard. Nobody saw it.'); s.events.push({ type: 'kill' }); } return; } }
   if (swingSide(s, G)) return;
   if (w.ranged) s.events.push({ type: 'cannon', x: f.x, z: f.z });
   if (best) { spray(s, bx, groundAt(s, bx, bz) + 1.3, bz, 4); hurtNpc(s, ...best, w.dmg, bi, bx, bz); } s.events.push({ type: 'slash', hit: !!best, w: s.weapon, swing: true });
@@ -638,7 +650,8 @@ function stepShip(s, inp, dt) {
   } else if (d > RIM_EXIT && !s.warp) { s.warp = { to: 'terra', t0: s.t, ang: Math.atan2(p.z, p.x) }; s.events.push({ type: 'warp', to: 'terra' }); }
   if (wx.storm > 0.6 && p.sail > 0.55 && !s.cine && calm(p.x, p.z) > 0.8 && s.t - (s.stormT || 0) > 8) { s.stormT = s.t; if (s.hull > 10) { s.hull = Math.max(10, s.hull - 2); s.hitT = s.t; say(s, 'The storm batters her! Reef your sails (S) or find the lee of an island.'); } } // in open water under too much sail; weather alone never sinks you
   if (Math.abs(p.speed) > 0.5) { s.foodT += dt; if (s.foodT > 45) { s.foodT = 0; if (s.food > 0) s.food--; } }
-  if (s.food <= 0 && Math.abs(p.speed) > 0.5) { s.hull -= 0.25 * dt; if (s.t - s.msgT > 12) { s.msgT = s.t; say(s, 'You are starving! Buy provisions.'); } }
+  // nobody starves before the larder lesson is done
+  if (s.food <= 0 && s.quest > 1 && Math.abs(p.speed) > 0.5) { s.hull -= 0.25 * dt; if (s.t - s.msgT > 12) { s.msgT = s.t; say(s, 'You are starving! Buy provisions.'); } }
   p.cd[0] = Math.max(0, p.cd[0] - dt); p.cd[1] = Math.max(0, p.cd[1] - dt);
   manageEnemies(s);
   let near = null, nd = 1e9;
@@ -675,7 +688,7 @@ function stepShip(s, inp, dt) {
     const k = KINDS[e.kind];
     s.sinking.push({ id: e.id, kind: e.kind, seed: e.seed, x: e.x, z: e.z, yaw: e.yaw, speed: e.speed || 0, t0: s.t }); puff(s, 'flash', e.x, 4, e.z, 0.4, { sc: 4 }); for (let q = 0; q < 3; q++) puff(s, 'smoke', e.x + q * 2 - 2, 4, e.z - q + 1, 1.8, { vy: 2.5, sc: 2.4 });
     s.enemies.delete(e.id); s.dead.add(e.id); sideShip(s, e, false, G); for (const t of board(s)) if (t.kind === 'ship' && t.enemyId === e.id) claimKill(s, t, null); s.kills++; s.killsBy[e.kind] = (s.killsBy[e.kind] || 0) + 1;
-    if (!k.hostile) { s.bounty++; s.bountyGold += 150; deed(s, 'sunkPeaceful'); } else deed(s, 'sunkHostile');
+    if (k.hostile) deed(s, 'sunkHostile'); else if (seenAtSea(s, e.x, e.z, e)) { s.bounty++; s.bountyGold += 150; deed(s, 'sunkPeaceful'); } else say(s, 'No other sail in sight: nobody will ever know.');
     const gold = k.gold[0] + (e.seed % (k.gold[1] - k.gold[0])), room = Math.max(0, s.hold - cargoCount(s)), n = e.kind === 'draugr' ? 0 : Math.min(room, 3), g = ['rum', 'sugar', 'timber', 'cannon', 'spice', 'silk'][e.seed % 6];
     s.gold += gold; s.cargo[g] = (s.cargo[g] || 0) + n; say(s, `Sank ${e.name}! +${gold} gold${n ? `, ${n} ${g}` : ''}.`);
     s.events.push({ type: 'sunk' });
@@ -733,7 +746,7 @@ export function step(s, input, dt = DT) {
     if (a >= SINK_S) s.over = true; return;
   }
   if (s.mode === 'ship') stepShip(s, input, dt); else { stepFoot(s, input, dt); s.wind = windAt(s.t, windGoal(s)); if (s.ship && Math.floor(s.t * 2) !== Math.floor((s.t - dt) * 2)) unstickShip(s); }
-  advanceQuests(s, say); stepFleet(s, dt); stepMap(s); stepCrew(s, dt, say); stepTowns(s, dt); stepFoes(s, dt); stepDeck(s, dt); stepSide(s, dt, G); stepRaids(s, dt); stepHunts(s, dt); stepCine(s, dt); if (Math.floor(s.t) !== Math.floor(s.t - dt)) { stepContracts(s, say); stepMercs(s, say); for (const f of stepRoutes(s, say)) if (s.ship) anchorNear(s, f, fleetOf(s).indexOf(f), s.ship); stepEvents(s); } stepGuards(s, dt); updateFx(s, dt);
+  advanceQuests(s, say); stepUnseen(s); stepFleet(s, dt); stepMap(s); stepCrew(s, dt, say); stepTowns(s, dt); stepFoes(s, dt); stepDeck(s, dt); stepSide(s, dt, G); stepRaids(s, dt); stepHunts(s, dt); stepCine(s, dt); if (Math.floor(s.t) !== Math.floor(s.t - dt)) { stepContracts(s, say); stepMercs(s, say); for (const f of stepRoutes(s, say)) if (s.ship) anchorNear(s, f, fleetOf(s).indexOf(f), s.ship); stepEvents(s); } stepGuards(s, dt); updateFx(s, dt);
   if (Math.floor(s.t) !== Math.floor(s.t - dt)) forgive(s, 1);
   if (s.hull <= 0 && s.ship && s.sunkT === undefined) { s.hull = 0; s.sunkT = s.t; s.sunkSplash = false; s.auto = false; say(s, 'The ship goes down.'); puff(s, 'flash', s.ship.x, 4, s.ship.z, 0.4, { sc: 4 }); for (let q = 0; q < 3; q++) puff(s, 'smoke', s.ship.x + q * 2 - 2, 4, s.ship.z - q + 1, 1.8, { vy: 2.5, sc: 2.4 }); s.events.push({ type: 'sunk' }); }
 }
@@ -822,11 +835,17 @@ export function interact(s) {
   { const hs = nearHouse(s, islandsAt(s, s.foot.x, s.foot.z)); if (hs) { startBurgle(s, hs, H); return { type: 'none' }; } }
   const t = nearTreasure(s);
   if (t) { s.found.add(t.id); s.gold += t.treasure.gold; say(s, `Buried treasure! ${t.treasure.gold} gold.`); s.events.push({ type: 'coin' }); return { type: 'dig' }; }
-  if (s.ship && onPier(s) && Math.hypot(s.ship.x - s.foot.x, s.ship.z - s.foot.z) < DOCK_RANGE) { s.mode = 'ship'; s.ship.speed = 0; s.ship.trim = bestTrim(s.ship.yaw, s.wind, 0); say(s, 'Aboard! W lets the sail out; Z and C swing the boom.'); return { type: 'board' }; }
+  if (s.ship && onPier(s) && Math.hypot(s.ship.x - s.foot.x, s.ship.z - s.foot.z) < DOCK_RANGE) { s.mode = 'ship'; s.ship.speed = 0; s.ship.trim = bestTrim(s.ship.yaw, s.wind, 0); say(s, 'Aboard! W lets the sail out; Z and C swing the boom.'); if (s.food < 5) say(s, `Only ${s.food} provisions aboard! Buy more from a merchant before a long voyage.`); return { type: 'board' }; }
   return { type: 'none' };
 }
 export const hamletFor = (s, isl) => hamletOffer(s, isl, islandTown(isl).kind, nearbyIslands(s, isl.x, isl.z, 3).filter((i) => i.port)); // what a hamlet offers (rules/hamlet.js)
-export const contractsFor = (s, isl) => contractOffers(s, isl, nearbyIslands(s, isl.x, isl.z, 3).filter((i) => i.port && i.id !== isl.id));
+export const contractsFor = (s, isl) => {
+  const out = contractOffers(s, isl, nearbyIslands(s, isl.x, isl.z, 3).filter((i) => i.port && i.id !== isl.id));
+  if (currentQuest(s)?.id === 'passage' && isl.port?.home && !activeContracts(s).some((c) => c.id === PASSAGE)) { const t = s.targets.sailor, to = nearbyIslands(s, t.x, t.z, 1).find((i) => i.port && i.quest === 'sailor'); // the story's delivery, first on the list
+    if (to) out.unshift({ id: PASSAGE, from: isl.id, fromName: isl.port.name, at: { x: isl.x, z: isl.z }, pay: 0, type: 'deliver', n: 3, good: 'timber', to: { id: to.id, name: to.port.name, x: to.x, z: to.z }, window: 1800, reward: 100, text: `Carry 3 crates of timber to ${to.port.name} (the story).` }); }
+  return out;
+};
+export const skipLesson = (s) => skipQuest(s, say);
 export const signContract = (s, o) => acceptContract(s, o, say);
 export const settleBoard = (s, isl) => settleContracts(s, isl, say);
 export const dropContract = (s, id) => abandonContract(s, id, say);

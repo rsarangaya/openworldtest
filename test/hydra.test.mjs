@@ -14,7 +14,7 @@ const wrap = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
 const atSea = (seed, out = 190, fire = 20) => {
   const s = newGame(seed); enterRealm(s, 'olympus'); const l = hydraLairs(s.seed)[0];
   s.shipClass = 'brigantine'; s.maxHull = s.hull = SHIPS.brigantine.hull; s.hold = SHIPS.brigantine.hold; s.food = 30; s.ammo = { chain: 0, fire };
-  s.ship = { x: l.x - out, z: l.z, yaw: 0, speed: 0, sail: 0.5, cd: [0, 0] }; s.mode = 'ship'; s.enemies.clear(); return { s, l };
+  s.ship = { x: l.x - out, z: l.z, yaw: 0, speed: 0, sail: 0.5, cd: [0, 0] }; s.mode = 'ship'; s.enemies.clear(); s.quest = 99; return { s, l };
 };
 // sail broadside passes across the wind about 45 units off it, turning back each time she is well past, and fire the side that bears;
 // swerve away whenever its heads could reach her. `smart` loads fire shot while a stump is open, round shot otherwise

@@ -16,9 +16,10 @@ const islands = (seed, n = 3) => { const out = []; for (let i = -n; i <= n; i++)
 const quiet = (s) => { const out = []; return [(_, t) => out.push(t), out]; };
 function atSea(seed) {
   const s = newGame(seed); s.shipClass = 'brigantine'; s.maxHull = s.hull = SHIPS.brigantine.hull; s.hold = SHIPS.brigantine.hold; s.food = 40; s.gold = 1000;
-  s.ship = { x: 9000, z: 9000, yaw: 0, speed: 0, sail: 0.5, cd: [0, 0] }; s.mode = 'ship'; s.enemies.clear(); return s;
+  s.ship = { x: 9000, z: 9000, yaw: 0, speed: 0, sail: 0.5, cd: [0, 0] }; s.mode = 'ship'; s.enemies.clear(); s.quest = 99; return s;
 }
 let N = 0;
+const onlooker = (s) => s.enemies.set('eye', { id: 'eye', seed: 11, kind: 'navy', name: 'Onlooker', x: s.ship.x + Math.cos(s.ship.yaw + 0.6) * 380, z: s.ship.z + Math.sin(s.ship.yaw + 0.6) * 380, yaw: 0, speed: 0, hp: 75, maxHp: 75, cd: [99, 99] });
 const spawn = (s, kind) => { const p = s.ship, a = p.yaw + 0.6, id = 'tq' + ++N; s.enemies.set(id, { id, seed: 1234 + N * 77, kind, x: p.x + Math.cos(a) * 160, z: p.z + Math.sin(a) * 160, yaw: a + Math.PI, name: 'Test ' + N, captain: 'Nobody', gen: false, speed: 0, hp: KINDS[kind].hp, maxHp: KINDS[kind].hp, cd: [1, 1] }); return id; };
 // close to about 40 m of the target, then run alongside it and fire the side that bears. Returns true when it sank.
 function hunt(s, id, secs = 240) {
@@ -57,14 +58,14 @@ test('an Iron Tide member sinks raiders under sail, reports to an agent and rise
 test('a Black Gull member is paid for sunk merchantmen; the bounty and lost name follow, and the Iron Tide strikes such a name off', () => {
   const s = atSea(42); const [say, log] = quiet(); s.shot = 'round';
   assert.ok(join(s, 'gull', say)); const o = offer(s); takeJob(s, say);
-  for (let k = 0; k < o.n; k++) assert.ok(hunt(s, spawn(s, 'trader')), 'sank a merchantman');
+  for (let k = 0; k < o.n; k++) onlooker(s), assert.ok(hunt(s, spawn(s, 'trader')), 'sank a merchantman');
   assert.ok(report(s, { style: 'smuggler' }, say) === o.pay, 'paid by the agent in a cove');
   assert.ok(s.bounty > 0 && worldRep(s) < 0, 'piracy still costs your name: ' + worldRep(s));
-  for (let k = 0; k < 4 && worldRep(s) > -25; k++) hunt(s, spawn(s, 'trader'));
+  for (let k = 0; k < 4 && worldRep(s) > -25; k++) onlooker(s), hunt(s, spawn(s, 'trader'));
   assert.ok(refusal(s, 'tide'), 'the Iron Tide will not deal with you now');
   // a Tide member who turns to piracy is struck off, and their hired Tide ship leaves
   const t = atSea(43); const [say2, log2] = quiet(); join(t, 'tide', say2); assert.ok(hireShip(t, 'tide', say2)); takeJob(t, say2);
-  for (let k = 0; k < 6 && t.merc; k++) { hunt(t, spawn(t, 'trader')); for (let i = 0; i < 90; i++) { step(t, { sail: 0 }); t.events.length = 0; } }
+  for (let k = 0; k < 6 && t.merc; k++) { onlooker(t); hunt(t, spawn(t, 'trader')); for (let i = 0; i < 90; i++) { step(t, { sail: 0 }); t.events.length = 0; } }
   for (let i = 0; i < 120; i++) { step(t, { sail: 0 }); t.events.length = 0; }
   assert.equal(t.merc, null, 'struck off'); assert.equal(t.fleet.filter((f) => f.merc === 'tide').length, 0, 'their ship sailed home');
 });

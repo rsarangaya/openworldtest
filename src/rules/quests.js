@@ -11,6 +11,8 @@ import { hydraRumour } from './hydra.js';
 import { harpyRumour } from './harpies.js';
 import { wreckRumour } from './salvage.js';
 import { learnQuest } from './map.js';
+import { byId, resolved, LESSON_ID } from './hunt.js';
+import { PASSAGE } from './contracts.js';
 import { cargoCount } from './trade.js';
 import { sectorOf, sectorIslands, KINDS } from '../gen/world.js';
 // where the player is, on foot or afloat
@@ -30,28 +32,44 @@ const nearestTreasure = (s) => {
 // the compass points at the port from the sea, and at the actual person once you are on foot
 const aim = (s, t, kind, label) => { if (!t) return null; const p = s.mode === 'foot' && t.npcs?.find((o) => o.kind === kind); return { ...t, ...(p ? { x: p.x, z: p.z } : {}), label }; };
 
+// The story teaches the core of the game on the way to the Wall. `skip`: a lesson the quest log lets you pass over; `hint`: said when it starts, with the keys.
 export const QUESTS = [
-  { id: 'ticket', title: 'One-Way Ticket', desc: 'The documentary said the Wall is real. Buy a ship from the shipwright in Port Haven.',
+  { id: 'ticket', title: 'One-Way Ticket', desc: 'The documentary said the Wall is real. Buy a boat from the shipwright in Port Haven.',
     done: (s) => !!s.ship, target: (s) => aim(s, s.targets.home, 'shipwright', 'Shipwright, Port Haven'), reward: 0,
-    hint: 'Talk to the shipwright in the town square (press F).' },
-  { id: 'supplies', title: 'Stock the Larder', desc: 'Buy at least 15 provisions from the merchant, then board your ship at the end of the dock.',
+    hint: 'Walk with W A S D and talk with F. The arrow under the quest shows the way.' },
+  { id: 'supplies', title: 'Stock the Larder', desc: 'A sailor who starves goes nowhere. Buy 15 provisions from the merchant, then board your boat at the end of the dock.',
     done: (s) => s.food >= 15 && s.mode === 'ship', target: (s) => aim(s, s.targets.home, 'merchant', 'Merchant, Port Haven'), reward: 0,
-    hint: 'Provisions cost 5 gold each. Walk to the end of the dock and press F to board.' },
-  { id: 'sailor', title: 'Whispers on the Water', desc: 'An old sailor in {sailor} claims he has seen the Wall. Sail there and talk to him.',
+    hint: 'One provision goes every 45 seconds at sea, so 15 is about 11 minutes. At zero you starve and the boat takes damage. Watch Provisions in the corner; it turns red below 5. Press F at the dock to board.' },
+  { id: 'blade', title: 'Something Sharp', skip: true, desc: 'The sea is not friendly, and neither is every town. Buy a blade at the armoury.',
+    done: (s) => Object.keys(s.weapons || {}).length > 0, target: (s) => aim(s, s.targets.home, 'smith', 'Armoury, Port Haven'), reward: 0,
+    hint: 'Click or Q attacks, keys 1-5 change weapon. Hurting townsfolk where someone can see, or leaving them alive to tell, brings the guards.' },
+  { id: 'passage', title: 'Paid Passage', skip: true, desc: 'Someone in {sailor} needs timber. Ask a tavern keeper in Port Haven for Work, and deliver it.',
+    done: (s) => !!s.flags.passage, target: (s) => (s.contracts?.some((c) => c.id === PASSAGE) ? { ...s.targets.sailor, label: 'Tavern in ' + s.targets.sailor.island } : aim(s, s.targets.home, 'tavern', 'Tavern, Port Haven')), reward: 0,
+    hint: 'At sea: W lets the sail out, A and D steer, Z and C swing the boom (keep the white mark on the gold one), O rows when the wind dies, F docks. Talk to the keeper there to be paid.' },
+  { id: 'sailor', title: 'Whispers on the Water', desc: 'An old sailor in {sailor} claims he has seen the Wall. Find him and ask.',
     done: (s) => !!s.flags.sailor, target: (s) => aim(s, s.targets.sailor, 'sailor', 'Old sailor'), reward: 100,
-    hint: 'Steer with A/D, trim sails with W/S. Wind at your back is fastest. Go ashore with F near a dock or beach.' },
-  { id: 'raiders', title: 'Clear the Lanes', desc: 'Raiders prey on anyone heading for the rim. Sink two of them.',
+    hint: 'Go ashore with F near a dock or a beach. People with something to say are worth finding.' },
+  { id: 'trade', title: 'Buy Low, Sell High', skip: true, desc: '"Frostwatch will not help an empty purse," the sailor says. Make 100 gold trading.',
+    done: (s) => (s.traded || 0) >= 100, target: () => null, reward: 50,
+    hint: 'Each merchant has a cheap good and a dear one. Buy cheap, sail, sell where it is dear. Prices move against you as you trade, so do not milk one route.' },
+  { id: 'raiders', title: 'Clear the Lanes', desc: 'Black sails hunt the northern lanes. Turn side-on and fire. Sink two of them, then repair.',
     done: (s) => (s.killsBy.raider || 0) >= 2, target: nearestRaider, reward: 300,
-    hint: 'Raiders fly black sails. Find one at sea and sink it.' },
-  { id: 'map', title: 'A Lost Cache', desc: 'Expeditions are expensive. Dig up a buried supply cache to fund yours: look for a red X on the beach of an island with no town.',
+    hint: 'Q fires the left guns, E the right: turn until the raider is beside you. G boards a ship alongside. The shipwright sells repairs and special shot.' },
+  { id: 'wanted', title: 'Wanted', skip: true, desc: 'A face on the notice board was last seen in Port Haven. Beat them and bring them to a guard station.',
+    done: (s) => !!s.flags.lessonWanted && resolved(s, LESSON_ID), target: (s) => (s.prisoner === LESSON_ID ? aim(s, s.targets.home, 'guard', 'Guard station, Port Haven') : { ...lessonAt(s), label: 'Wanted' }), reward: 0,
+    hint: 'Read the notice board for the face. Hit them until they drop, press F to bind them, and hand them in at any guard station. Dead pays less.' },
+  { id: 'crew', title: 'Hands on Deck', skip: true, desc: 'The ice is no place to sail alone. Hire someone at a tavern.',
+    done: (s) => (s.crew || []).length > 0, target: (s) => aim(s, s.targets.home, 'tavern', 'Tavern, Port Haven'), reward: 0,
+    hint: 'Ask the keeper to Hire hands. Each one helps the ship and takes a wage every two minutes; unpaid hands leave.' },
+  { id: 'map', title: 'A Lost Cache', desc: 'Expeditions are expensive. Dig up a buried supply cache: look for a red X on the beach of an island with no town.',
     done: (s) => s.found.size >= 1, target: nearestTreasure, reward: 100,
-    hint: 'Sail close to an empty island, go ashore (F), walk to the red X and press F to dig.' },
-  { id: 'frost', title: 'The Last Outpost', desc: 'Sail to the rim and speak to the Warden of Frostwatch. The cold gets deeper the closer you get to the Wall.',
+    hint: 'Sail close to an empty island, go ashore with F, walk to the red X and press F to dig.' },
+  { id: 'frost', title: 'The Last Outpost', desc: 'Frostwatch is a long way out, on the rim. Stock up and repair, then speak to the Warden.',
     done: (s) => !!s.flags.warden, target: (s) => aim(s, s.targets.frost, 'warden', 'Warden, Frostwatch'), reward: 150,
-    hint: 'Frostwatch is on the compass. Ghost ships haunt the cold waters: keep your hull repaired.' },
-  { id: 'ram', title: 'Break the Ice', desc: 'The Warden sells an icebreaker ram for 500 gold. Earn it by trading, treasure and sinking ships.',
+    hint: 'Carry at least 20 provisions. Ghost ships haunt the cold waters: keep your hull repaired.' },
+  { id: 'ram', title: 'Break the Ice', desc: 'The Warden sells an icebreaker ram for 500 gold.',
     done: (s) => !!s.upgrades.ram, target: (s) => aim(s, s.targets.frost, 'warden', 'Warden, Frostwatch'), reward: 0,
-    hint: 'Buy low, sell high: each port has a cheap and a dear good. Sunk ships pay out.' },
+    hint: 'Contracts, trade, bounties, treasure and sunk raiders all pay.' },
   { id: 'wall', title: 'The Wall', desc: 'One stretch of the Wall is paler and cracked: thin ice, but still ice. Ram through it and see what lies beyond.',
     done: (s) => !!s.flags.crossed, target: (s) => ({ ...s.targets.gate, label: 'The Weak Spot' }), reward: 0,
     hint: 'Sail to the marked weak spot at full speed.' },
@@ -59,15 +77,28 @@ export const QUESTS = [
 
 export const currentQuest = (s) => QUESTS[s.quest] || null;
 export const questText = (s, q) => q.desc.replace('{sailor}', s.targets.sailor.island);
-
+// where the lesson's wanted man is: where you last saw him, else the town he hides in
+const lessonAt = (s) => { const h = s.hunts?.[LESSON_ID], w = byId(s, LESSON_ID); return h?.x !== undefined ? { x: h.x, z: h.z } : { x: w.x, z: w.z }; };
+// the quest that has just come up: set up what it needs and say how to do it
+function begin(s, say) {
+  const q = currentQuest(s); s.flags.lessonWanted = q?.id === 'wanted'; if (!q) return;
+  if (q.id === 'trade') s.traded = 0;
+  say(s, `New quest: ${q.title}`); say(s, q.hint);
+}
 export function advanceQuests(s, say) {
   let q;
   while ((q = QUESTS[s.quest]) && q.done(s)) {
     s.gold += q.reward; s.quest++;
     say(s, `Quest complete: ${q.title}${q.reward ? ` (+${q.reward} gold)` : ''}`);
-    const n = QUESTS[s.quest]; if (n) say(s, `New quest: ${n.title}`);
     deed(s, 'quest'); s.events.push({ type: 'quest' }); if (q.id === 'map') s.events.push({ type: 'choice' }); const lq = learnQuest(s, q.id); if (lq) say(s, lq);
+    begin(s, say);
   }
+}
+// pass over a lesson (no reward)
+export function skipQuest(s, say) {
+  const q = currentQuest(s); if (!q?.skip) return false;
+  if (q.id === 'passage') s.contracts = (s.contracts || []).filter((c) => c.id !== PASSAGE);
+  s.quest++; say(s, `Lesson skipped: ${q.title}`); begin(s, say); return true;
 }
 
 // what an NPC says and which shop it opens. Talking can also advance the story (flags).
