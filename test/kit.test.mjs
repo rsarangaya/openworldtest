@@ -201,6 +201,9 @@ test('the gate stays shut without a ram, and the wall blocks everywhere else', (
   for (let i = 0; i < 300; i++) step(s, {});
   assert.ok(!s.cine && !s.flags.crossed && Math.hypot(s.ship.x, s.ship.z) < WALL_R - 11, 'ram does nothing away from the weak spot');
 });
+test('breaking the Wall early closes the story instead of leaving a lesson stuck in the next world', () => {
+  const s = newGame(SEED); s.quest = 3; s.flags.crossed = true; step(s, {}); assert.equal(s.quest, QUESTS.length); assert.ok(!s.flags.lessonWanted);
+});
 test('save and load round-trips the game', () => {
   const s = newGame(SEED); s.gold = 321; s.found.add('a'); s.dead.add('e1'); s.flags.sailor = true; s.quest = 3;
   const o = deserialize(serialize(s));

@@ -87,6 +87,7 @@ function begin(s, say) {
 }
 export function advanceQuests(s, say) {
   let q;
+  if (s.flags.crossed && s.quest < QUESTS.length - 1) { s.quest = QUESTS.length - 1; s.flags.lessonWanted = false; } // through the Wall early: what was left of the story is behind you
   while ((q = QUESTS[s.quest]) && q.done(s)) {
     s.gold += q.reward; s.quest++;
     say(s, `Quest complete: ${q.title}${q.reward ? ` (+${q.reward} gold)` : ''}`);
