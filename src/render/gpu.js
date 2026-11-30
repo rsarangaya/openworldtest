@@ -3,7 +3,8 @@
 import { mul, perspective, lookAt, model } from './math.js';
 import { waterMesh } from '../gen/mesh.js';
 import { PAL, SOFT, MID } from './palette.js';
-import { waterPost, CAUSTICS } from './water.js';
+import { waterPost, wakeShader, CAUSTICS } from './water.js';
+import { MAX_WAKE, WAKE_FLOATS } from '../wake.js';
 
 const MAXOBJ = 384, STRIDE = 256, MAX_PIXELS = 1.1e6;
 const WGSL = /*wgsl*/`
@@ -90,6 +91,13 @@ export async function createRenderer(canvas) {
   const pBuf = device.createBuffer({ size: palData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
   const mPost = device.createShaderModule({ code: waterPost(WGSL.slice(0, WGSL.indexOf('struct VO{')).replace('@group(1)@binding(0) var<uniform> o:O;', ''), PAL.length) });
   const pPost = device.createRenderPipeline({ layout: 'auto', vertex: { module: mPost, entryPoint: 'vsP' }, fragment: { module: mPost, entryPoint: 'fsP', targets: [{ format: FMT }] } });
+  // ship wakes: a see-through ribbon drawn over the finished picture
+  const mWake = device.createShaderModule({ code: wakeShader(WGSL.slice(0, WGSL.indexOf('struct VO{')).replace('@group(1)@binding(0) var<uniform> o:O;', ''), PAL.length) });
+  const over = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
+  const pWake = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWake, entryPoint: 'vsK', buffers: [{ arrayStride: WAKE_FLOATS * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }, { shaderLocation: 1, offset: 8, format: 'float32x4' }] }] }, fragment: { module: mWake, entryPoint: 'fsK', targets: [{ format: FMT, blend: { color: over, alpha: over } }] } });
+  const wakeBuf = device.createBuffer({ size: MAX_WAKE * WAKE_FLOATS * 4, usage: BU.VERTEX | BU.COPY_DST });
+  const wakeBG0 = device.createBindGroup({ layout: pWake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: gBuf } }] });
+  let wakeBG1 = null;
   // the light the waves throw on the sea floor: a seamless tile, worked out only while a diver is down
   const mCaust = device.createShaderModule({ code: CAUSTICS }), CN = 256, CG = 128;
   const caustTex = device.createTexture({ size: [CN, CN], format: 'r16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
@@ -145,6 +153,7 @@ export async function createRenderer(canvas) {
     const cw = canvas.clientWidth || innerWidth, ch = canvas.clientHeight || innerHeight, k = Math.max(h / ch, Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (cw * ch))));
     const sw = Math.round(cw * k), sh = Math.round(ch * k); if (canvas.width !== sw || canvas.height !== sh) { canvas.width = sw; canvas.height = sh; }
     if (w === W && h === H) return;
+    wakeBG1 = null;
     W = w; H = h; depthTex?.destroy(); sceneTex?.destroy();
     depthTex = device.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     sceneTex = device.createTexture({ size: [W, H], format: SF, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
@@ -180,7 +189,9 @@ export async function createRenderer(canvas) {
     const pb = (PAL.length + 1) * 4; palData[pb - 4 + 1] = canvas.width; palData[pb - 4 + 2] = canvas.height; palData[PAL.length * 4] = f.under ? 24 : 110; palData[pb] = SOFT ? 1 : MID ? 2 : 0; palData[pb + 1] = 0.22; palData[pb + 2] = 0.4; palData[pb + 3] = f.far; Q.writeBuffer(pBuf, 0, palData); // dither strength, outline sensitivity, near, far
     if (f.under) { Q.writeBuffer(cBuf, 0, new Float32Array([f.t, 0, 0, 0])); const pc = enc.beginRenderPass({ colorAttachments: [{ view: caustTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] }); pc.setPipeline(pCaust); pc.setBindGroup(0, caustBG); pc.setIndexBuffer(caustIdx, 'uint32'); pc.drawIndexed(idx.length, 9); pc.end(); }
     const p2 = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
-    p2.setPipeline(pPost); p2.setBindGroup(0, waterBG); p2.setBindGroup(1, postBG); p2.draw(3); p2.end();
+    p2.setPipeline(pPost); p2.setBindGroup(0, waterBG); p2.setBindGroup(1, postBG); p2.draw(3);
+    if (!f.under && f.wake?.n) { wakeBG1 ||= device.createBindGroup({ layout: pWake.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }] }); Q.writeBuffer(wakeBuf, 0, f.wake.data, 0, f.wake.n * WAKE_FLOATS); p2.setPipeline(pWake); p2.setBindGroup(0, wakeBG0); p2.setBindGroup(1, wakeBG1); p2.setVertexBuffer(0, wakeBuf); p2.draw(f.wake.n); }
+    p2.end();
     Q.submit([enc.finish()]);
   }
   return { addSprite, get atlasEpoch() { return atlasEpoch; }, resize, upload, update: (m, data) => Q.writeBuffer(m.buf, 0, data), free: (m) => m.buf.destroy(), draw, get lost() { return lost; }, device };

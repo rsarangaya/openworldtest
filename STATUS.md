@@ -1250,3 +1250,8 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - The water's distance is now worked out from the ray against the swell, not read from the 270-line pixel-art depth, which had made blocky stair steps. Floor light under water is smoothed the same way. The haze meets the sky in the sky's own colour; the smallest waves drop out near the horizon so it does not sparkle. Everything else keeps the normal pixel-art look.
 - Frame rate, same session, 3438x1263 window: sea 83 to 70-75 fps, diving 69 to 65.
 - Tested: 266 tests pass; Chrome: sea and a wreck dive. A little speckle can remain right at the horizon.
+
+## Round 142 (2026-11-30): smooth wakes (asked by the user, from their water demo)
+- Every ship's foam is now a ribbon spreading at the wake angle, painted smooth over the water (churn down the keel line, a crest along each edge), 9 s long. It replaces the pixel foam patches and bow bubbles; the dark patch under the hull and the bow splash particles stay. One shared vertex buffer for all ships; drawn only where the picture is water, so hulls and shores stay in front.
+- Not brought over: the demo's interactive ripples and flying spray.
+- Tested: 268 tests pass (new `test/wake.test.mjs`); Chrome: the player's own wake astern, turning, and looking back after heaving to. Other ships' wakes and night not looked at; frame rate not re-measured.

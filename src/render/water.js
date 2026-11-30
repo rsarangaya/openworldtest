@@ -10,6 +10,8 @@ const WAVES = (() => {
 })();
 const f = (v) => v.toFixed(5);
 
+export const wakeShader = (common, NP) => common + `struct PU{pal:array<vec4f,${NP + 1}>,prm:vec4f};\n` + WAKE.replaceAll('${NP}', String(NP));
+
 export const waterPost = (common, NP) => common + /* wgsl */`
 struct PU{pal:array<vec4f,${NP + 1}>,prm:vec4f}; // the spare last colour: outline reach, screen width, screen height
 @group(1)@binding(0) var<uniform> pu:PU;
@@ -121,6 +123,27 @@ fn isWater(a:f32)->bool{return a>.2&&a<.3;}
   c=1.-(1.-c)*(1.-shafts(rd,far,p.xy));
   c*=1.-smoothstep(.45,.85,length((uv-.5)*vec2f(1.,1.15)))*.55; // the diver's mask
   return vec4f(c+(fract(52.98*fract(dot(p.xy,vec2f(.0671,.0058))))-.5)/255.,1.);}
+`;
+
+// a ship's wake, laid on the water after it is painted: churned foam down the keel line, a crest along each spreading edge
+export const WAKE = /* wgsl */`
+struct KO{@builtin(position)p:vec4f,@location(0)w:vec3f,@location(1)a:vec4f}; // off the keel, across (-1..1), strength, age
+@group(1)@binding(0) var<uniform> pu:PU;
+@group(1)@binding(1) var tC:texture_2d<f32>;
+@vertex fn vsK(@location(0)xz:vec2f,@location(1)a:vec4f)->KO{
+  var v:KO;v.w=vec3f(xz.x,wave(xz,g.up.w)+.05,xz.y);v.p=g.vp*vec4f(v.w,1.);v.a=a;return v;}
+@fragment fn fsK(v:KO)->@location(0)vec4f{
+  // only where the picture is water: hulls, shores and everything else in front stay in front
+  let sz=vec2f(textureDimensions(tC));let ip=vec2i(min(v.p.xy/vec2f(pu.pal[\${NP}].y,pu.pal[\${NP}].z)*sz,sz-1.));
+  let m=textureLoad(tC,ip,0).a;if(m<.2||m>.3){discard;}
+  let T=g.up.w;let lat=abs(v.a.x);let age=v.a.w;
+  let n1=vn(v.w.xz*.9+vec2f(T*.05,0.));let n2=vn(v.w.xz*2.7-vec2f(0.,T*.12));let n=n1*.6+n2*.4;
+  let wash=(1.-smoothstep(.35,.9+age*.22,lat))*exp(-age*.32);
+  let edge=abs(v.a.y);let arms=smoothstep(.66,.86,edge)*(1.-smoothstep(.88,1.,edge))*exp(-age*.14)*1.25;
+  let a=clamp((wash*.95+arms)*smoothstep(.38,.68,n+wash*.12),0.,1.)*v.a.z*.88;
+  let d=length(v.w-g.cam.xyz);var col=vec3f(.93,.97,1.)*(.82+.28*n2)*(1.-.65*g.dn.x);
+  col=mix(col,g.fogC.rgb,clamp(1.-exp(-d*g.fogC.w),0.,1.));
+  return vec4f(col*a,a);}
 `;
 
 // a seamless 7 m tile: a flat sheet of light falls through eleven waves, bunching where they focus it

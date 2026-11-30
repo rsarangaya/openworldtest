@@ -937,17 +937,6 @@ test('asgard: Norse names and cold islands, longhouses and longships build witho
   for (const isl of sectorIslands(SEED, 0, 0)) assert.equal(isl.theme, 'terra');
 });
 
-test('wake: foam lies on the water behind the ship, follows turns, stays inside its buffer, fades after stopping and resets after a jump', async () => {
-  const { newTrail, feed, buildWake, TTL, MAX_QUADS } = await import('../src/wake.js'); const { wave } = await import('../src/rules/sea.js');
-  const w = newTrail(); let x = 0, z = 0, yaw = 0, t = 0, n = 0;
-  for (let i = 0; i < 600; i++) { t += 1 / 30; yaw += i > 300 ? 0.008 : 0; x += Math.cos(yaw) * 15 / 30; z += Math.sin(yaw) * 15 / 30; feed(w, x, z, yaw, 6, 15, t); n = buildWake(w, x, z, yaw, 6, 2.2, 15, t); assert.ok(n <= MAX_QUADS * 6); }
-  assert.ok(n > 500, 'a full wake: ' + n);
-  let behind = 0; for (let i = 0; i < n * 9; i += 9) { const vx = w.arr[i], vy = w.arr[i + 1], vz = w.arr[i + 2]; assert.ok(Number.isFinite(vx + vy + vz)); const lift = vy - wave(vx, vz, t); assert.ok(lift > -0.4 && lift < 1.2, 'on the surface: ' + lift); if (Math.hypot(vx - x, vz - z) > 30) behind++; }
-  assert.ok(behind > 100, 'it trails far astern');
-  for (let i = 0; i < Math.ceil((TTL + 1) * 30); i++) { t += 1 / 30; feed(w, x, z, yaw, 6, 0, t); } { const rest = buildWake(w, x, z, yaw, 6, 2.2, 0, t); assert.ok(rest > 0 && rest <= 7 * 18, 'only the shadow under the hull is left, no foam round her: ' + rest); for (let i = 0; i < rest * 9; i += 9) assert.ok(Math.hypot(w.arr[i] - x, w.arr[i + 2] - z) < 6 * 1.6, 'nothing astern'); }
-  for (let i = 0; i < 30; i++) { t += 1 / 30; x += 0.5; feed(w, x, z, 0, 6, 15, t); } feed(w, x + 900, z, 0, 6, 15, t + 0.1); assert.ok(w.pts.length <= 1, 'a teleport clears the trail');
-});
-
 test('raiders come within 400 while the raider quest or a cull contract is unfinished, and not otherwise', async () => {
   const { raiderJob, RAIDER_REACH, contractsFor, signContract } = await import('../src/rules/game.js');
   const near = (g) => [...g.enemies.values()].filter((e) => e.kind === 'raider' && !e.gen && Math.hypot(e.x - g.ship.x, e.z - g.ship.z) < RAIDER_REACH).length;

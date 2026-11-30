@@ -8,7 +8,7 @@ import { SHIPS } from './rules/ships.js';
 import { islandGroundSteps, islandStructs, wallMesh, shipMesh, shipParams, ballMesh } from './gen/mesh.js';
 import { islandProps } from './gen/props.js';
 import { createSprites } from './render/sprites.js';
-import { newTrail, feed, buildWake } from './wake.js';
+import { newTrail, newRibbons, feed, buildRibbon, buildShadow } from './wake.js';
 import { createWeatherFx } from './weatherfx.js';
 import { roughOf } from './rules/weather.js';
 import { weatherNow, raceShips } from './rules/game.js';
@@ -103,12 +103,13 @@ const enemyL = new Map(), enemyLen = (e) => { let l = enemyL.get(e.kind + e.seed
 // the sail pivots about its mast; the boom swings out to the side the wind blows toward
 const tr = (x) => { const o = model(0, 0, 0); o[12] = x; return o; };
 const sailMat = (hm, x, trim) => mul(hm, mul(tr(x), mul(model(0, 0, 0, -trim * 1.48), tr(-x))));
-// ship wakes: foam on the water built from where each stern has been (see wake.js); one small dynamic buffer per ship, freed soon after it is gone
-const wakes = new Map(); let wakeFrame = 0;
+// ship wakes, built from where each stern has been (see wake.js); a small dynamic buffer per ship for her shadow, freed soon after she is gone
+const wakes = new Map(), ribbons = newRibbons(); let wakeFrame = 0;
 function wake(objects, id, x, z, yaw, L, B, speed, t) {
   let w = wakes.get(id); if (!w) { if (Math.hypot(x - cam.x, z - cam.z) > 260) return; w = newTrail(); w.h = renderer.upload({ data: () => w.arr, count: 0 }); wakes.set(id, w); }
   w.used = wakeFrame; feed(w, x, z, yaw, L, speed, t);
-  const n = buildWake(w, x, z, yaw, L, B, speed, t); if (!n) return; w.h.count = n; renderer.update(w.h, w.arr.subarray(0, n * 9)); objects.push({ m: w.h, mat: IDENT, tint: [1, 1, 1] });
+  buildRibbon(ribbons, w, x, z, yaw, L, B, speed, t);
+  const n = buildShadow(w, x, z, yaw, L, B, t); w.h.count = n; renderer.update(w.h, w.arr.subarray(0, n * 9)); objects.push({ m: w.h, mat: IDENT, tint: [1, 1, 1] });
 }
 const sweepWakes = () => { wakeFrame++; if (wakeFrame % 120) return; for (const [id, w] of wakes) if (wakeFrame - w.used > 120) { renderer.free(w.h); wakes.delete(id); } };
 const beamCache = new Map(), enemyBeam = (e) => { let b = beamCache.get(e.kind + e.seed); if (!b) { b = shipParams(e.seed, e.kind).B; beamCache.set(e.kind + e.seed, b); } return b; };
@@ -187,7 +188,7 @@ const WORLD_SEA = { atlantis: [[0.7, 0.9, 0.9], [0.01, 0.3, 0.36], [0.16, 0.74, 
 function render(t) {
   updateCalm(t); sweepWakes(); if (sprites && s) sprites.setTheme(s.realm || 'terra');
   const zone = Math.hypot(cam.x, cam.z) / WALL_R, cold = s && s.realm === 'asgard' ? 0.85 : s?.realm === 'atlantis' || s?.realm === 'olympus' ? 0 : Math.max(0, Math.min(1, (zone - 0.5) / 0.4)) * (1 - Math.max(0, Math.min(1, (zone - 1) * WALL_R / 700))), R = opts.distance; // past the Wall the sky turns warm
-  sprites?.frame(); const objects = []; BB.n = 0; const sea = s ? roughOf(weatherNow(s)) : 1;
+  sprites?.frame(); const objects = []; BB.n = 0; ribbons.n = 0; const sea = s ? roughOf(weatherNow(s)) : 1;
   const halfView = Math.atan(Math.tan(0.525) * (innerWidth / innerHeight)) + 0.12; // half the horizontal field of view, plus a margin
   for (const sec of sectors.values()) if (Math.max(Math.abs(sec.sx - sectorOf(cam.x)), Math.abs(sec.sz - sectorOf(cam.z))) <= R && sectorSeen(sec, halfView)) objects.push(...sec.objs);
   if (s) {
@@ -289,7 +290,7 @@ function render(t) {
   const dark = (c) => c.map((v, i) => lerp(v, [0.05, 0.07, 0.16][i], night * 0.85));
   const uw = dv ? mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2).map((v, i) => lerp(v, mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1)[i], 0.45 + 0.35 * Math.min(1, -dv.y / 26)) * (1 - 0.75 * night) * (1 - 0.3 * over)) : null; // the water's colour round the diver: greener near the top, darker deep down and at night
   renderer.draw({ sun: L.sun, night, dusk: L.dusk, under: !!dv,
-    cam: { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, fov: 1.05 }, t, far, extent: R * SECTOR * 1.3 + 200, objects, bb: BB, calm: calmZ,
+    cam: { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, fov: 1.05 }, t, far, extent: R * SECTOR * 1.3 + 200, objects, bb: BB, wake: ribbons, calm: calmZ,
     pal: { cold, over, rough, density: dv ? 0.048 : (2.4 / (R * SECTOR * 0.8 + 300)) * haze, fog: dv ? uw : dark(dull(mix([0.62, 0.78, 0.9], [0.82, 0.9, 0.96], 0))), deep: dark(shade(mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1))), shal: dark(shade(mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2))), aurora: s && s.realm === 'asgard' ? 0.75 * Math.max(0, 1 - over * 1.6) : 0 },
   });
 }
