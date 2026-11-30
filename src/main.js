@@ -290,7 +290,7 @@ function render(t) {
   const uw = dv ? mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2).map((v, i) => lerp(v, mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1)[i], 0.45 + 0.35 * Math.min(1, -dv.y / 26)) * (1 - 0.75 * night) * (1 - 0.3 * over)) : null; // the water's colour round the diver: greener near the top, darker deep down and at night
   renderer.draw({ sun: L.sun, night, dusk: L.dusk, under: !!dv,
     cam: { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, fov: 1.05 }, t, far, extent: R * SECTOR * 1.3 + 200, objects, bb: BB, calm: calmZ,
-    pal: { cold, over, rough, density: dv ? 0.075 : (2.4 / (R * SECTOR * 0.8 + 300)) * haze, fog: dv ? uw : dark(dull(mix([0.62, 0.78, 0.9], [0.82, 0.9, 0.96], 0))), deep: dark(shade(mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1))), shal: dark(shade(mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2))), aurora: s && s.realm === 'asgard' ? 0.75 * Math.max(0, 1 - over * 1.6) : 0 },
+    pal: { cold, over, rough, density: dv ? 0.048 : (2.4 / (R * SECTOR * 0.8 + 300)) * haze, fog: dv ? uw : dark(dull(mix([0.62, 0.78, 0.9], [0.82, 0.9, 0.96], 0))), deep: dark(shade(mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1))), shal: dark(shade(mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2))), aurora: s && s.realm === 'asgard' ? 0.75 * Math.max(0, 1 - over * 1.6) : 0 },
   });
 }
 // pixel-art look: the world is drawn at a small internal height (opts.pixels, default 270) and the browser scales it up with hard edges

@@ -3,8 +3,9 @@
 import { mul, perspective, lookAt, model } from './math.js';
 import { waterMesh } from '../gen/mesh.js';
 import { PAL, SOFT, MID } from './palette.js';
+import { waterPost, CAUSTICS } from './water.js';
 
-const MAXOBJ = 384, STRIDE = 256;
+const MAXOBJ = 384, STRIDE = 256, MAX_PIXELS = 1.1e6;
 const WGSL = /*wgsl*/`
 struct G{vp:mat4x4f,cam:vec4f,right:vec4f,up:vec4f,fwd:vec4f,sun:vec4f,fogC:vec4f,deepC:vec4f,shalC:vec4f,calm:array<vec4f,8>,dn:vec4f}; // dn: night, dusk (day and night)
 struct O{m:mat4x4f,tint:vec4f};
@@ -31,7 +32,7 @@ fn skyCol(rd:vec3f,st:f32)->vec3f{ // st: draw stars (not in the sea's reflectio
     c=mix(c,vec3f(1.,.98,.95)*(.78+.22*sd)*mix(1.,.72,g.fwd.w)*mix(vec3f(1.),vec3f(.2,.24,.4),nt),cl*.9);}
   let o=g.deepC.w;c=mix(c,g.fogC.rgb*(.88+.24*vn(rd.xz/(abs(rd.y)+.25)*2.)),clamp(o*.95,0.,.97));
   return c;}
-fn fogMix(c:vec3f,w:vec3f)->vec3f{let d=length(w-g.cam.xyz);let f=clamp(1.-exp(-d*g.fogC.w),0.,1.);return mix(c,g.fogC.rgb,floor(f*8.+.5)/8.);}
+fn fogMix(c:vec3f,w:vec3f)->vec3f{if(g.dn.z>.5){return c;}let d=length(w-g.cam.xyz);let f=clamp(1.-exp(-d*g.fogC.w),0.,1.);return mix(c,g.fogC.rgb,floor(f*8.+.5)/8.);} // under water the post pass does the haze, smoothly
 struct VO{@builtin(position)p:vec4f,@location(0)w:vec3f,@location(1)n:vec3f,@location(2)c:vec3f,@location(3)d:f32,@location(4)gl:f32};
 @vertex fn vs(@location(0)p:vec3f,@location(1)n:vec3f,@location(2)c:vec3f)->VO{
   var v:VO;let w=o.m*vec4f(p,1.);v.w=w.xyz;v.n=normalize((o.m*vec4f(n,0.)).xyz);v.gl=step(1.5,c.r);v.c=(c-2.*v.gl)*o.tint.rgb;v.d=o.tint.w; /* a colour above 1.5 marks glass and lamps: they glow at night */v.p=g.vp*w;return v;}
@@ -40,33 +41,19 @@ struct VO{@builtin(position)p:vec4f,@location(0)w:vec3f,@location(1)n:vec3f,@loc
   let d=max(dot(n,normalize(g.sun.xyz)),0.);
   let dB=floor(d*3.+.5)/3.;let hB=floor((n.y*.5+.5)*3.+.5)/3.;
   let nt=g.dn.x;var col=v.c*(mix(.45,.7,hB)*mix(vec3f(.68,.72,.85),vec3f(.26,.3,.48),nt)+dB*mix(mix(vec3f(1.,.92,.78),vec3f(1.,.66,.42),g.dn.y),vec3f(.24,.3,.46),nt)*.9);
-  col=mix(col,vec3f(1.,.82,.42),v.gl*nt);if(g.dn.z>.5){col*=vec3f(.5,.82,.95);} // under water the reds go first
+  col=mix(col,vec3f(1.,.82,.42),v.gl*nt);
   return vec4f(fogMix(col,v.w),select(1.,.5,v.d>1.5));}
 struct SO{@builtin(position)p:vec4f,@location(0)uv:vec2f};
 @vertex fn vsSky(@builtin(vertex_index)i:u32)->SO{
   let x=f32((i<<1u)&2u);let y=f32(i&2u);var s:SO;s.p=vec4f(x*2.-1.,y*2.-1.,1.,1.);s.uv=vec2f(x*2.-1.,y*2.-1.);return s;}
 @fragment fn fsSky(s:SO)->@location(0)vec4f{
-  if(g.dn.z>.5){return vec4f(g.fogC.rgb,1.);} // under the surface only the water's own murk is left
-  let rd=normalize(g.fwd.xyz+g.right.xyz*s.uv.x*g.cam.w*g.right.w+g.up.xyz*s.uv.y*g.cam.w);return vec4f(skyCol(rd,1.),1.);}
+  let rd=normalize(g.fwd.xyz+g.right.xyz*s.uv.x*g.cam.w*g.right.w+g.up.xyz*s.uv.y*g.cam.w);
+  if(g.dn.z>.5){return vec4f(0.,0.,0.,.125);} // under the surface there is only the water: marked for the post pass
+  return vec4f(skyCol(rd,1.),1.);}
 struct WO{@builtin(position)p:vec4f,@location(0)w:vec3f};
 @vertex fn vsW(@location(0)p:vec3f)->WO{
   var w=o.m*vec4f(p,1.);w.y=wave(w.xz,g.up.w);var v:WO;v.w=w.xyz;v.p=g.vp*w;return v;}
-@fragment fn fsW(v:WO)->@location(0)vec4f{
-  let dist=length(v.w-g.cam.xyz);
-  if(g.dn.z>.5){let b=vn(v.w.xz*.12+vec2f(g.up.w*.15,0.))+vn(v.w.xz*.12-vec2f(0.,g.up.w*.11));return vec4f(fogMix(mix(g.shalC.rgb*1.25,vec3f(.8,.94,1.)*(1.-.7*g.dn.x),step(1.25,b)*.7),v.w),1.);} // seen from below: a bright, rippling skin
-  let W=wv(v.w.xz,g.up.w,dist);
-  let T=g.up.w;let q=v.w.xz;let cm=rise(q); // calm barely changes across a few units: work it out once per pixel
-  let sw=cm*vec2f(swell(q+vec2f(3.,0.),T)-swell(q-vec2f(3.,0.),T),swell(q+vec2f(0.,3.),T)-swell(q-vec2f(0.,3.),T))/6.; // the big swell's slope, so crests and troughs show
-  let n=normalize(vec3f(-W.y*1.1-sw.x*4.5,1.,-W.z*1.1-sw.y*4.5));let vd=normalize(g.cam.xyz-v.w);
-  let fr=pow(1.-max(dot(vd,n),0.),4.);let r=reflect(-vd,n);let sky=skyCol(vec3f(r.x,abs(r.y),r.z),0.);
-  let hh=clamp(.5+cm*swell(q,T)*.15+W.x*.1,0.,1.);
-  var col=mix(g.deepC.rgb,g.shalC.rgb,hh*.5+.25);
-  col*=.6+.6*clamp(dot(n,normalize(g.sun.xyz))*.9+.1,0.,1.); // lit slopes and shaded backs give the humps their shape
-  col=mix(col,sky,clamp(fr*.5+.02,0.,.5));
-  let rs=max(dot(r,normalize(g.sun.xyz)),0.);col+=mix(vec3f(1.,.93,.78),vec3f(.5,.55,.7),g.dn.x)*(pow(rs,180.)*4.+pow(rs,24.)*.28*(1.-g.dn.x));
-  let foam=smoothstep(.84,.97,hh+(vn(v.w.xz*.3+g.up.w*.12)-.5)*.25)*(1.-smoothstep(120.,380.,dist));
-  col=mix(col,vec3f(.94,.97,1.)*(1.-.6*g.dn.x),foam*.85);
-  return vec4f(fogMix(col,v.w),1.);}
+@fragment fn fsW(v:WO)->@location(0)vec4f{return vec4f(0.,0.,0.,.25);} // water: only marked here, painted by the post pass
 @group(2)@binding(0) var tA:texture_2d<f32>;
 @group(2)@binding(1) var sA:sampler;
 struct BI{@location(0)a:vec4f,@location(1)b:vec4f,@location(2)c:vec4f};
@@ -101,32 +88,20 @@ export async function createRenderer(canvas) {
   const hexv = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1]; };
   const palData = new Float32Array((PAL.length + 1) * 4 + 4); PAL.forEach((h, i) => palData.set(hexv(h), i * 4));
   const pBuf = device.createBuffer({ size: palData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
-  const mPost = device.createShaderModule({ code: `
-struct PU{pal:array<vec4f,${PAL.length + 1}>,prm:vec4f};
-@group(0)@binding(0) var<uniform> pu:PU;
-@group(0)@binding(1) var tC:texture_2d<f32>;
-@group(0)@binding(2) var tD:texture_depth_2d;
-@group(0)@binding(3) var tL:texture_3d<f32>;
-@vertex fn vsP(@builtin(vertex_index)i:u32)->@builtin(position) vec4f{let x=f32((i<<1u)&2u);let y=f32(i&2u);return vec4f(x*2.-1.,y*2.-1.,0.,1.);}
-fn zl(d:f32)->f32{let n=pu.prm.z;let f=pu.prm.w;return f*n/(f-d*(f-n));}
-const BAYER=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-@fragment fn fsP(@builtin(position)p:vec4f)->@location(0)vec4f{
-  let ip=vec2i(p.xy);let sz=vec2i(textureDimensions(tC));
-  var c=textureLoad(tC,ip,0).rgb;
-  let z0=zl(textureLoad(tD,ip,0));var edge=false;
-  if(z0<110.){for(var k=0;k<4;k++){var o=vec2i(1,0);if(k==1){o=vec2i(-1,0);}if(k==2){o=vec2i(0,1);}if(k==3){o=vec2i(0,-1);}
-    let q=clamp(ip+o,vec2i(0),sz-vec2i(1));let zq=zl(textureLoad(tD,q,0));
-    if(zq<z0-max(z0*pu.prm.y,.45)&&(pu.prm.x<1.5||textureLoad(tC,q,0).a>.9)){edge=true;}}}
-  if(!edge&&z0<45.&&textureLoad(tC,ip,0).a>.9){ // creases: where two walls or roof planes meet, 1/depth stops being a straight line across the pixel
-    let zr=zl(textureLoad(tD,clamp(ip+vec2i(1,0),vec2i(0),sz-vec2i(1)),0));let zlf=zl(textureLoad(tD,clamp(ip+vec2i(-1,0),vec2i(0),sz-vec2i(1)),0));
-    let zd=zl(textureLoad(tD,clamp(ip+vec2i(0,1),vec2i(0),sz-vec2i(1)),0));let zu=zl(textureLoad(tD,clamp(ip+vec2i(0,-1),vec2i(0),sz-vec2i(1)),0));
-    let c0=1./z0;
-    if(abs(zr-z0)<z0*.25&&abs(zlf-z0)<z0*.25&&abs(zd-z0)<z0*.25&&abs(zu-z0)<z0*.25&&max(abs(1./zr+1./zlf-2.*c0),abs(1./zd+1./zu-2.*c0))>c0*.04){edge=true;}}
-  if(edge){return vec4f(pu.pal[0].rgb,1.);}
-  if(pu.prm.x>.5&&pu.prm.x<1.5){return vec4f(c,1.);}
-  return vec4f(textureLoad(tL,vec3i(vec3u(clamp(c,vec3f(0.),vec3f(1.))*255.+.5)>>vec3u(2u)),0).rgb,1.);}
-` });
+  const mPost = device.createShaderModule({ code: waterPost(WGSL.slice(0, WGSL.indexOf('struct VO{')).replace('@group(1)@binding(0) var<uniform> o:O;', ''), PAL.length) });
   const pPost = device.createRenderPipeline({ layout: 'auto', vertex: { module: mPost, entryPoint: 'vsP' }, fragment: { module: mPost, entryPoint: 'fsP', targets: [{ format: FMT }] } });
+  // the light the waves throw on the sea floor: a seamless tile, worked out only while a diver is down
+  const mCaust = device.createShaderModule({ code: CAUSTICS }), CN = 256, CG = 128;
+  const caustTex = device.createTexture({ size: [CN, CN], format: 'r16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const add = { srcFactor: 'one', dstFactor: 'one' };
+  const pCaust = device.createRenderPipeline({ layout: 'auto', vertex: { module: mCaust, entryPoint: 'vsC' }, fragment: { module: mCaust, entryPoint: 'fsC', targets: [{ format: 'r16float', blend: { color: add, alpha: add } }] } });
+  const cBuf = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
+  const caustBG = device.createBindGroup({ layout: pCaust.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: cBuf } }] });
+  const idx = new Uint32Array(CG * CG * 6);
+  for (let j = 0, k = 0; j < CG; j++) for (let i = 0; i < CG; i++, k += 6) { const v = j * (CG + 1) + i; idx.set([v, v + 1, v + CG + 2, v, v + CG + 2, v + CG + 1], k); }
+  const caustIdx = device.createBuffer({ size: idx.byteLength, usage: BU.INDEX | BU.COPY_DST }); Q.writeBuffer(caustIdx, 0, idx);
+  const caustSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+  const waterBG = device.createBindGroup({ layout: pPost.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: gBuf } }] });
   // nearest palette colour for every 4-level step of red, green and blue (64 x 64 x 64), worked out once
   const LN = 64, NP = PAL.length, lut = new Uint8Array(LN * LN * LN * 4), rgb = PAL.map((h) => hexv(h).map((v) => v * 255));
   const red = new Float32Array(LN * NP), rest = new Float32Array(NP); // red's share of every distance is worked out up front
@@ -165,11 +140,15 @@ const BAYER=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.)
   let W = 0, H = 0, depthTex = null;
   const G = new Float32Array(84), objs = new Float32Array(MAXOBJ * 64);
   const resize = (w, h) => {
-    w = Math.max(1, w | 0); h = Math.max(1, h | 0); if (w === W && h === H) return;
-    W = canvas.width = w; H = canvas.height = h; depthTex?.destroy(); sceneTex?.destroy();
+    w = Math.max(1, w | 0); h = Math.max(1, h | 0);
+    // the screen picture: the display's size, capped so wide and high-DPI screens are not paid for pixel by pixel
+    const cw = canvas.clientWidth || innerWidth, ch = canvas.clientHeight || innerHeight, k = Math.max(h / ch, Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (cw * ch))));
+    const sw = Math.round(cw * k), sh = Math.round(ch * k); if (canvas.width !== sw || canvas.height !== sh) { canvas.width = sw; canvas.height = sh; }
+    if (w === W && h === H) return;
+    W = w; H = h; depthTex?.destroy(); sceneTex?.destroy();
     depthTex = device.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     sceneTex = device.createTexture({ size: [W, H], format: SF, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-    postBG = device.createBindGroup({ layout: pPost.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }, { binding: 2, resource: depthTex.createView({ aspect: 'depth-only' }) }, { binding: 3, resource: lutTex.createView() }] });
+    postBG = device.createBindGroup({ layout: pPost.getBindGroupLayout(1), entries: [{ binding: 4, resource: caustTex.createView() }, { binding: 5, resource: caustSamp }, { binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }, { binding: 2, resource: depthTex.createView({ aspect: 'depth-only' }) }, { binding: 3, resource: lutTex.createView() }] });
   };
   // frame: { cam:{x,y,z,yaw,pitch,fov}, t, far, extent, pal:{fog,density,deep,shal,cold}, objects:[{m, mat, tint}] }
   function draw(f) {
@@ -198,9 +177,10 @@ const BAYER=array<f32,16>(0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.)
     pass.setPipeline(pWater); pass.setBindGroup(1, bg1, [n * STRIDE]); pass.setVertexBuffer(0, water.buf); pass.draw(water.count);
     pass.setPipeline(pSky); pass.setBindGroup(1, bg1, [0]); pass.draw(3); // last: it only fills what is still empty
     pass.end();
-    const pb = (PAL.length + 1) * 4; palData[pb] = SOFT ? 1 : MID ? 2 : 0; palData[pb + 1] = 0.22; palData[pb + 2] = 0.4; palData[pb + 3] = f.far; Q.writeBuffer(pBuf, 0, palData); // dither strength, outline sensitivity, near, far
+    const pb = (PAL.length + 1) * 4; palData[pb - 4 + 1] = canvas.width; palData[pb - 4 + 2] = canvas.height; palData[PAL.length * 4] = f.under ? 24 : 110; palData[pb] = SOFT ? 1 : MID ? 2 : 0; palData[pb + 1] = 0.22; palData[pb + 2] = 0.4; palData[pb + 3] = f.far; Q.writeBuffer(pBuf, 0, palData); // dither strength, outline sensitivity, near, far
+    if (f.under) { Q.writeBuffer(cBuf, 0, new Float32Array([f.t, 0, 0, 0])); const pc = enc.beginRenderPass({ colorAttachments: [{ view: caustTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] }); pc.setPipeline(pCaust); pc.setBindGroup(0, caustBG); pc.setIndexBuffer(caustIdx, 'uint32'); pc.drawIndexed(idx.length, 9); pc.end(); }
     const p2 = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
-    p2.setPipeline(pPost); p2.setBindGroup(0, postBG); p2.draw(3); p2.end();
+    p2.setPipeline(pPost); p2.setBindGroup(0, waterBG); p2.setBindGroup(1, postBG); p2.draw(3); p2.end();
     Q.submit([enc.finish()]);
   }
   return { addSprite, get atlasEpoch() { return atlasEpoch; }, resize, upload, update: (m, data) => Q.writeBuffer(m.buf, 0, data), free: (m) => m.buf.destroy(), draw, get lost() { return lost; }, device };

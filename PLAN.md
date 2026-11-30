@@ -330,3 +330,5 @@ Seen as drawings (not in the game): the fist and the weapon hands do not match. 
 **Done 2026-11-29:** on-foot readouts, controls page, readable log (round 138). Open: portraits alike; "Trade" button at guard station and Warden.
 
 **Done 2026-11-29:** distinct wanted faces, named counter buttons, dive window clear of the log (round 139).
+
+**Done 2026-11-30:** smooth water and the living sea floor (round 140). Open: interactive ripples and wakes; swimming feel; check other worlds' dives and a slower computer.

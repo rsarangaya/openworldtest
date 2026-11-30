@@ -1238,3 +1238,10 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - The button into a counter names it: Guard business, About the ram, See the weapons, See the ships.
 - The diver's window moved to the left, so it no longer covers the message log (missed in round 138).
 - Tested: 264 tests pass; Chrome: four posters differ, guard button reads right, dive window on the left. The Warden's, smith's and shipwright's buttons were not opened in the browser. Build 459.5 kB (179.6 kB gzipped).
+
+## Round 140 (2026-11-30): smooth water, a living sea floor (asked by the user, from their own water demo)
+- Water is no longer pixel art (user: it need not be): `src/render/water.js` paints it at screen resolution (capped at 1.1 Mpx) over the pixel-art picture. Surface: fine waves over the game's swell, sky mirrored by Fresnel, sun glitter, foam. Under water: colour absorption, caustics, light shafts, Snell's window.
+- Dive floor (`src/gen/reef.js`, `src/under.js`): rock mounds, branching, brain and fan coral, sponges, anemones, starfish, grass, swaying kelp, shoals, turtles, a manta, a reef shark (scenery only) and jellyfish. Same layout rules for the four worlds with their own colours.
+- Cost on the user's machine (3438x1319 window): sea 120 to 109 fps, diving 120 to 86 fps.
+- Tested: 266 tests pass (new `test/reef.test.mjs`). Chrome: sea by day and night, a shoreline, a Terra wreck dive. Not seen: dives in the other three worlds, the kraken den, storms, a slower computer.
+- Not done: ripples that react to hulls and swimmers, reflections of ships and shores, the demo's swimming feel. The diver can swim through rocks.
