@@ -20,6 +20,7 @@ struct PU{pal:array<vec4f,${NP + 1}>,prm:vec4f}; // the spare last colour: outli
 @group(1)@binding(3) var tL:texture_3d<f32>;
 @group(1)@binding(4) var tK:texture_2d<f32>;
 @group(1)@binding(5) var sK:sampler;
+@group(1)@binding(6) var tR:texture_2d<f32>;
 const KVIEW=vec3f(.075,.03,.025);const KDOWN=vec3f(.1,.022,.015);const IOR=1.333;const TILE=7.;
 fn lin(c:vec3f)->vec3f{return pow(max(c,vec3f(0.)),vec3f(2.2));}
 fn tone(x:vec3f)->vec3f{return pow(clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),vec3f(0.),vec3f(1.)),vec3f(1./2.2));}
@@ -38,6 +39,8 @@ fn slope(p:vec2f,dist:f32)->vec2f{
   ${WAVES.slice(0, 9).map((w) => `if(dist<${f(1047 / w[2])}){s+=vec2f(${f(w[0] * w[3] * w[2])},${f(w[1] * w[3] * w[2])})*(cos(dot(vec2f(${f(w[0])},${f(w[1])}),p)*${f(w[2])}-${f(w[4])}*T+${f(w[5])})*min(1047./(dist*${f(w[2])})-.5,1.));}`).join('\n  ')}
   s*=1.+g.sun.w*.8;
   if(dist<60.){let q=p*1.7+vec2f(T*.5,T*.31);let o=vn(q);s+=vec2f(vn(q+vec2f(.2,0.))-o,vn(q+vec2f(0.,.2))-o)*.4*(1.-dist/60.);}
+  let ru=(p-vec2f(g.calm[0].w,g.calm[1].w))/128.; // the ripples, where the window covers
+  if(all(ru>vec2f(.01))&&all(ru<vec2f(.99))){let e=1./256.;s+=vec2f(textureSampleLevel(tR,sK,ru+vec2f(e,0.),0.).x-textureSampleLevel(tR,sK,ru-vec2f(e,0.),0.).x,textureSampleLevel(tR,sK,ru+vec2f(0.,e),0.).x-textureSampleLevel(tR,sK,ru-vec2f(0.,e),0.).x)*5.;}
   return s;}
 // the surface from above: the deep showing through, the sky mirrored by Fresnel, the sun's glitter, foam on the crests
 fn seaAbove(rd:vec3f,dist:f32,haze:vec3f)->vec3f{
@@ -144,6 +147,35 @@ struct KO{@builtin(position)p:vec4f,@location(0)w:vec3f,@location(1)a:vec4f}; //
   let d=length(v.w-g.cam.xyz);var col=vec3f(.93,.97,1.)*(.82+.28*n2)*(1.-.65*g.dn.x);
   col=mix(col,g.fogC.rgb,clamp(1.-exp(-d*g.fogC.w),0.,1.));
   return vec4f(col*a,a);}
+// spray: soft round drops over the finished picture
+@group(1)@binding(2) var tD:texture_depth_2d;
+struct DO{@builtin(position)p:vec4f,@location(0)uv:vec2f,@location(1)z:f32,@location(2)a:f32};
+@vertex fn vsD(@builtin(vertex_index)i:u32,@location(0)ps:vec4f,@location(1)a:f32)->DO{
+  let c=vec2f(f32(i&1u),f32((i>>1u)&1u))*2.-1.;let w=ps.xyz+(g.right.xyz*c.x+g.up.xyz*c.y)*ps.w;
+  var v:DO;v.p=g.vp*vec4f(w,1.);v.uv=c;v.z=dot(w-g.cam.xyz,g.fwd.xyz);v.a=a;return v;}
+@fragment fn fsD(v:DO)->@location(0)vec4f{
+  let r=dot(v.uv,v.uv);if(r>1.){discard;}
+  let sz=vec2f(textureDimensions(tD));let ip=vec2i(min(v.p.xy/vec2f(pu.pal[\${NP}].y,pu.pal[\${NP}].z)*sz,sz-1.));
+  let n=pu.prm.z;let f=pu.prm.w;if(f*n/(f-textureLoad(tD,ip,0)*(f-n))<v.z-.6){discard;} // behind a hull or a hill
+  let a=(1.-r)*v.a;let col=mix(vec3f(.95,.98,1.)*(1.-.65*g.dn.x),g.fogC.rgb,clamp(1.-exp(-v.z*g.fogC.w),0.,1.));
+  return vec4f(col*a,a);}
+`;
+
+// the ripples: a height field over a square of sea that follows you, stepped on the GPU. x: height, y: its rate of rise
+export const RIPPLES = /* wgsl */`
+struct SP{dt:f32,n:u32,shift:vec2i,drops:array<vec4f,48>}; // drops: x, z (texels), radius, height kick
+@group(0)@binding(0) var src:texture_2d<f32>;
+@group(0)@binding(1) var dst:texture_storage_2d<rgba16float,write>;
+@group(0)@binding(2) var<uniform> P:SP;
+fn ld(p:vec2i)->vec2f{if(any(p<vec2i(0))||any(p>=vec2i(256))){return vec2f(0.);}return textureLoad(src,p,0).xy;}
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id)id:vec3u){
+  let ip=vec2i(id.xy);let sp=ip+P.shift;let c=ld(sp);
+  var v=c.y+(ld(sp+vec2i(-1,0)).x+ld(sp+vec2i(1,0)).x+ld(sp+vec2i(0,-1)).x+ld(sp+vec2i(0,1)).x-4.*c.x)/.25*12.*P.dt;
+  let edge=f32(min(min(ip.x,255-ip.x),min(ip.y,255-ip.y)));
+  v*=exp(-(.45+(1.-smoothstep(0.,20.,edge))*8.)*P.dt); // they die at the window's edge instead of bouncing
+  var h=(c.x+v*P.dt)*(1.-.15*P.dt);
+  for(var i=0u;i<P.n;i++){let d=P.drops[i];let q=distance(vec2f(ip),d.xy)/max(d.z,1.);if(q<1.){h+=d.w*(.5+.5*cos(q*3.14159));}}
+  textureStore(dst,ip,vec4f(clamp(h,-.45,.45),v,0.,0.));}
 `;
 
 // a seamless 7 m tile: a flat sheet of light falls through eleven waves, bunching where they focus it

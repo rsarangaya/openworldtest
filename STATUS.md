@@ -1255,3 +1255,8 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - Every ship's foam is now a ribbon spreading at the wake angle, painted smooth over the water (churn down the keel line, a crest along each edge), 9 s long. It replaces the pixel foam patches and bow bubbles; the dark patch under the hull and the bow splash particles stay. One shared vertex buffer for all ships; drawn only where the picture is water, so hulls and shores stay in front.
 - Not brought over: the demo's interactive ripples and flying spray.
 - Tested: 268 tests pass (new `test/wake.test.mjs`); Chrome: the player's own wake astern, turning, and looking back after heaving to. Other ships' wakes and night not looked at; frame rate not re-measured.
+
+## Round 143 (2026-11-30): ripples and spray (asked by the user, from their water demo)
+- Ripples: a 256x256 height field over 128 m, stepped by a compute shader and read into the water's slope. Fed by every hull under way or lying still, shot and wreckage hitting the sea, and a diver close under the surface (`src/spray.js`, `RIPPLES` in `water.js`).
+- Spray: smooth drops off the bows of ships near the camera (faster ship, more of it); the rough-weather bow sheet uses it too, replacing its pixel splash sprites. Its sound is as before.
+- Tested: 270 tests pass (new `test/spray.test.mjs`); Chrome: splash rings, hull ripples and spray under way (77 fps), a dive looking up. Not seen: enemy ships close by, storms, night.

@@ -3,7 +3,8 @@
 import { mul, perspective, lookAt, model } from './math.js';
 import { waterMesh } from '../gen/mesh.js';
 import { PAL, SOFT, MID } from './palette.js';
-import { waterPost, wakeShader, CAUSTICS } from './water.js';
+import { waterPost, wakeShader, CAUSTICS, RIPPLES } from './water.js';
+import { MAX_SPRAY, SPRAY_FLOATS, RIPPLE_SPAN } from '../spray.js';
 import { MAX_WAKE, WAKE_FLOATS } from '../wake.js';
 
 const MAXOBJ = 384, STRIDE = 256, MAX_PIXELS = 1.1e6;
@@ -97,7 +98,29 @@ export async function createRenderer(canvas) {
   const pWake = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWake, entryPoint: 'vsK', buffers: [{ arrayStride: WAKE_FLOATS * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }, { shaderLocation: 1, offset: 8, format: 'float32x4' }] }] }, fragment: { module: mWake, entryPoint: 'fsK', targets: [{ format: FMT, blend: { color: over, alpha: over } }] } });
   const wakeBuf = device.createBuffer({ size: MAX_WAKE * WAKE_FLOATS * 4, usage: BU.VERTEX | BU.COPY_DST });
   const wakeBG0 = device.createBindGroup({ layout: pWake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: gBuf } }] });
-  let wakeBG1 = null;
+  let wakeBG1 = null, sprayBG1 = null;
+  const pSpray = device.createRenderPipeline({ layout: 'auto', primitive: { topology: 'triangle-strip' }, vertex: { module: mWake, entryPoint: 'vsD', buffers: [{ arrayStride: SPRAY_FLOATS * 4, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32' }] }] }, fragment: { module: mWake, entryPoint: 'fsD', targets: [{ format: FMT, blend: { color: over, alpha: over } }] } });
+  const sprayBuf = device.createBuffer({ size: MAX_SPRAY * SPRAY_FLOATS * 4, usage: BU.VERTEX | BU.COPY_DST });
+  const sprayBG0 = device.createBindGroup({ layout: pSpray.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: gBuf } }] });
+  // ripples: two textures taking turns, and a third the picture reads
+  const RN = 256, TEXEL = RIPPLE_SPAN / RN, TU = GPUTextureUsage;
+  const rTex = [0, 1].map(() => device.createTexture({ size: [RN, RN], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING | TU.COPY_SRC }));
+  const rShown = device.createTexture({ size: [RN, RN], format: 'rgba16float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  const pRipple = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: RIPPLES }), entryPoint: 'main' } });
+  const rData = new ArrayBuffer(16 + 48 * 16), rF = new Float32Array(rData), rI = new Int32Array(rData), rBuf = device.createBuffer({ size: rData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
+  const rBG = [0, 1].map((i) => device.createBindGroup({ layout: pRipple.getBindGroupLayout(0), entries: [{ binding: 0, resource: rTex[i].createView() }, { binding: 1, resource: rTex[1 - i].createView() }, { binding: 2, resource: { buffer: rBuf } }] }));
+  let rCur = 0, rCell = null;
+  // step the sea's ripples toward now, the window moving with its centre in whole texels
+  const ripple = (enc, d) => {
+    const cell = [Math.round(d.x / TEXEL) - RN / 2, Math.round(d.z / TEXEL) - RN / 2];
+    if (!d.dt) return; // paused: the ripples hold still
+    rF[0] = Math.min(d.dt, 1 / 40); // one step every frame, so no drop is ever missed
+    rI[1] = d.n; rI[2] = rCell ? cell[0] - rCell[0] : RN * 2; rI[3] = rCell ? cell[1] - rCell[1] : RN * 2; rCell = cell;
+    for (let i = 0; i < d.n; i++) rF.set([d.data[i * 4] / TEXEL - cell[0], d.data[i * 4 + 1] / TEXEL - cell[1], d.data[i * 4 + 2] / TEXEL, d.data[i * 4 + 3]], 4 + i * 4);
+    Q.writeBuffer(rBuf, 0, rData);
+    const cp = enc.beginComputePass(); cp.setPipeline(pRipple); cp.setBindGroup(0, rBG[rCur]); cp.dispatchWorkgroups(RN / 8, RN / 8); cp.end(); rCur ^= 1;
+    enc.copyTextureToTexture({ texture: rTex[rCur] }, { texture: rShown }, [RN, RN]);
+  };
   // the light the waves throw on the sea floor: a seamless tile, worked out only while a diver is down
   const mCaust = device.createShaderModule({ code: CAUSTICS }), CN = 256, CG = 128;
   const caustTex = device.createTexture({ size: [CN, CN], format: 'r16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
@@ -153,11 +176,11 @@ export async function createRenderer(canvas) {
     const cw = canvas.clientWidth || innerWidth, ch = canvas.clientHeight || innerHeight, k = Math.max(h / ch, Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (cw * ch))));
     const sw = Math.round(cw * k), sh = Math.round(ch * k); if (canvas.width !== sw || canvas.height !== sh) { canvas.width = sw; canvas.height = sh; }
     if (w === W && h === H) return;
-    wakeBG1 = null;
+    wakeBG1 = null; sprayBG1 = null;
     W = w; H = h; depthTex?.destroy(); sceneTex?.destroy();
     depthTex = device.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     sceneTex = device.createTexture({ size: [W, H], format: SF, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-    postBG = device.createBindGroup({ layout: pPost.getBindGroupLayout(1), entries: [{ binding: 4, resource: caustTex.createView() }, { binding: 5, resource: caustSamp }, { binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }, { binding: 2, resource: depthTex.createView({ aspect: 'depth-only' }) }, { binding: 3, resource: lutTex.createView() }] });
+    postBG = device.createBindGroup({ layout: pPost.getBindGroupLayout(1), entries: [{ binding: 6, resource: rShown.createView() }, { binding: 4, resource: caustTex.createView() }, { binding: 5, resource: caustSamp }, { binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }, { binding: 2, resource: depthTex.createView({ aspect: 'depth-only' }) }, { binding: 3, resource: lutTex.createView() }] });
   };
   // frame: { cam:{x,y,z,yaw,pitch,fov}, t, far, extent, pal:{fog,density,deep,shal,cold}, objects:[{m, mat, tint}] }
   function draw(f) {
@@ -169,7 +192,9 @@ export async function createRenderer(canvas) {
     G.set(vp, 0);
     G.set([c.x, c.y, c.z, Math.tan(c.fov / 2), sx, 0, sz, W / H, ux, uy, uz, f.t, fx, fy, fz, f.pal.cold, ...(f.sun || [0.45, 0.8, 0.3]), (f.pal.rough || 1) - 1, ...f.pal.fog, f.pal.density, ...f.pal.deep, f.pal.over || 0, ...f.pal.shal, f.pal.aurora || 0], 16);
     for (let i = 0; i < 8; i++) { const z = f.calm?.[i]; G.set(z ? [z[0], z[1], z[2], 0] : [0, 0, 0, 0], 48 + i * 4); }
-    G[80] = f.night || 0; G[81] = f.dusk || 0; G[82] = f.under ? 1 : 0; Q.writeBuffer(gBuf, 0, G, 0, 84);
+    G[80] = f.night || 0; G[81] = f.dusk || 0; G[82] = f.under ? 1 : 0;
+    if (f.ripples) { G[51] = Math.round(f.ripples.x / TEXEL - RN / 2) * TEXEL; G[55] = Math.round(f.ripples.z / TEXEL - RN / 2) * TEXEL; }
+    Q.writeBuffer(gBuf, 0, G, 0, 84);
     const ext = f.extent, cell = 1.5, // the water grid follows the camera in small steps (its cells under the ship are a couple of units)
       wm = model(Math.round(c.x / cell) * cell, 0, Math.round(c.z / cell) * cell, 0, 0, 0, ext);
     const list = f.objects, n = Math.min(list.length, MAXOBJ - 1);
@@ -177,6 +202,7 @@ export async function createRenderer(canvas) {
     objs.set(wm, n * 64); objs.set([1, 1, 1, 1], n * 64 + 16);
     Q.writeBuffer(oBuf, 0, objs, 0, (n + 1) * 64);
     const enc = device.createCommandEncoder(), fogC = f.pal.fog;
+    if (f.ripples) ripple(enc, f.ripples);
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: sceneTex.createView(), clearValue: { r: fogC[0], g: fogC[1], b: fogC[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
     pass.setBindGroup(0, bg0);
@@ -191,6 +217,7 @@ export async function createRenderer(canvas) {
     const p2 = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
     p2.setPipeline(pPost); p2.setBindGroup(0, waterBG); p2.setBindGroup(1, postBG); p2.draw(3);
     if (!f.under && f.wake?.n) { wakeBG1 ||= device.createBindGroup({ layout: pWake.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: pBuf } }, { binding: 1, resource: sceneTex.createView() }] }); Q.writeBuffer(wakeBuf, 0, f.wake.data, 0, f.wake.n * WAKE_FLOATS); p2.setPipeline(pWake); p2.setBindGroup(0, wakeBG0); p2.setBindGroup(1, wakeBG1); p2.setVertexBuffer(0, wakeBuf); p2.draw(f.wake.n); }
+    if (!f.under && f.spray?.n) { sprayBG1 ||= device.createBindGroup({ layout: pSpray.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: pBuf } }, { binding: 2, resource: depthTex.createView({ aspect: 'depth-only' }) }] }); Q.writeBuffer(sprayBuf, 0, f.spray.data, 0, f.spray.n * SPRAY_FLOATS); p2.setPipeline(pSpray); p2.setBindGroup(0, sprayBG0); p2.setBindGroup(1, sprayBG1); p2.setVertexBuffer(0, sprayBuf); p2.draw(4, f.spray.n); }
     p2.end();
     Q.submit([enc.finish()]);
   }

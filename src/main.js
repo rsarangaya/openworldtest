@@ -9,6 +9,7 @@ import { islandGroundSteps, islandStructs, wallMesh, shipMesh, shipParams, ballM
 import { islandProps } from './gen/props.js';
 import { createSprites } from './render/sprites.js';
 import { newTrail, newRibbons, feed, buildRibbon, buildShadow } from './wake.js';
+import { newDrops, drop, hullDrops, newSpray, shipSpray, burst, stepSpray } from './spray.js';
 import { createWeatherFx } from './weatherfx.js';
 import { roughOf } from './rules/weather.js';
 import { weatherNow, raceShips } from './rules/game.js';
@@ -104,11 +105,12 @@ const enemyL = new Map(), enemyLen = (e) => { let l = enemyL.get(e.kind + e.seed
 const tr = (x) => { const o = model(0, 0, 0); o[12] = x; return o; };
 const sailMat = (hm, x, trim) => mul(hm, mul(tr(x), mul(model(0, 0, 0, -trim * 1.48), tr(-x))));
 // ship wakes, built from where each stern has been (see wake.js); a small dynamic buffer per ship for her shadow, freed soon after she is gone
-const wakes = new Map(), ribbons = newRibbons(); let wakeFrame = 0;
+const wakes = new Map(), ribbons = newRibbons(), drops = newDrops(), spray = newSpray(); let wakeFrame = 0, seaT = 0;
 function wake(objects, id, x, z, yaw, L, B, speed, t) {
   let w = wakes.get(id); if (!w) { if (Math.hypot(x - cam.x, z - cam.z) > 260) return; w = newTrail(); w.h = renderer.upload({ data: () => w.arr, count: 0 }); wakes.set(id, w); }
   w.used = wakeFrame; feed(w, x, z, yaw, L, speed, t);
   buildRibbon(ribbons, w, x, z, yaw, L, B, speed, t);
+  hullDrops(drops, x, z, yaw, L, B, speed, t); if (Math.hypot(x - cam.x, z - cam.z) < 160) shipSpray(spray, x, z, yaw, L, B, speed, drops.dt, t);
   const n = buildShadow(w, x, z, yaw, L, B, t); w.h.count = n; renderer.update(w.h, w.arr.subarray(0, n * 9)); objects.push({ m: w.h, mat: IDENT, tint: [1, 1, 1] });
 }
 const sweepWakes = () => { wakeFrame++; if (wakeFrame % 120) return; for (const [id, w] of wakes) if (wakeFrame - w.used > 120) { renderer.free(w.h); wakes.delete(id); } };
@@ -168,27 +170,26 @@ function sectorSeen(sec, halfView) {
   const dx = (sec.sx + 0.5) * 600 - cam.x, dz = (sec.sz + 0.5) * 600 - cam.z, d = Math.hypot(dx, dz); if (d <= SECTOR_REACH) return true;
   return Math.abs(wrapPi(Math.atan2(dz, dx) - cam.yaw)) <= halfView + Math.asin(SECTOR_REACH / d);
 }
-// spray when a hull drives into a rising sea: no state in the game rules, just a handful of splash sprites for 3/4 of a second (rain and storms only)
+// a sheet of spray when a hull drives into a rising sea (rain and storms only): no state in the game rules
 const splashes = new Map();
 function bowSplash(id, x, z, yaw, L, B, speed, t, rough, sound) {
-  if (rough < 1.12 || !sprites) return;
+  if (rough < 1.12) return;
   let w = splashes.get(id); if (!w) { if (splashes.size > 40) splashes.clear(); splashes.set(id, (w = { t0: -9, prev: 0, k: 0 })); }
   const c = Math.cos(yaw), sn = Math.sin(yaw), dive = wave(x + c * L, z + sn * L, t) - wave(x, z, t); // how far the water stands above midships at the stem
   const th = 0.02 * L;
-  if (w.prev <= th && dive > th && t - w.t0 > 0.8 && (speed > 2 || rough > 1.5)) { w.t0 = t; w.k = Math.min(1.5, (rough - 1) * 1.3 + speed / 44); sound?.(w.k); }
+  if (w.prev <= th && dive > th && t - w.t0 > 0.8 && (speed > 2 || rough > 1.5)) { w.t0 = t; w.k = Math.min(1.5, (rough - 1) * 1.3 + speed / 44); sound?.(w.k); burst(spray, x, z, yaw, L, B, speed, w.k, t); }
   w.prev = dive;
-  const age = (t - w.t0) / 0.75; if (age < 0 || age >= 1) return;
-  for (let i = 0; i < 14; i++) {
-    const side = i % 2 ? 1 : -1, out = B * (0.95 + (i % 3) * 0.45) + age * (3 + 1.6 * (i % 3)) * w.k, f = L * (1.05 - (i % 5) * 0.22) - age * speed * 0.2, px = x + c * f - sn * side * out, pz = z + sn * f + c * side * out;
-    bb(sprites.fx('splash'), px, wave(px, pz, t) + 1.2 + (6 + (i % 3) * 3.5) * w.k * age * (1 - age) * 2.2, pz, (0.34 + 0.3 * w.k + (i % 3) * 0.08) * (1 - age * 0.55) * Math.max(1, L / 9));
-  }
 }
 // [haze, deep sea, shallows] per world with its own sea: Atlantis warm turquoise under a sea-green haze; Olympus a deep sunny blue under a clear, bright sky
 const WORLD_SEA = { atlantis: [[0.7, 0.9, 0.9], [0.01, 0.3, 0.36], [0.16, 0.74, 0.68]], olympus: [[0.68, 0.82, 0.96], [0.01, 0.16, 0.42], [0.1, 0.48, 0.72]] };
 function render(t) {
   updateCalm(t); sweepWakes(); if (sprites && s) sprites.setTheme(s.realm || 'terra');
   const zone = Math.hypot(cam.x, cam.z) / WALL_R, cold = s && s.realm === 'asgard' ? 0.85 : s?.realm === 'atlantis' || s?.realm === 'olympus' ? 0 : Math.max(0, Math.min(1, (zone - 0.5) / 0.4)) * (1 - Math.max(0, Math.min(1, (zone - 1) * WALL_R / 700))), R = opts.distance; // past the Wall the sky turns warm
-  sprites?.frame(); const objects = []; BB.n = 0; ribbons.n = 0; const sea = s ? roughOf(weatherNow(s)) : 1;
+  sprites?.frame(); const objects = []; BB.n = 0; ribbons.n = 0;
+  drops.n = 0; drops.dt = Math.max(0, Math.min(0.05, t - seaT)); seaT = t; { const at = dvNow || (s?.mode === 'ship' ? s.ship : cam); drops.x = at.x; drops.z = at.z; }
+  if (dvNow && dvNow.y > -2.5) drop(drops, dvNow.x, dvNow.z, 1.2, 0.012); // a swimmer close under the surface stirs it
+  for (const f of s?.fx || []) if (f.k === 'splash' && s.t - f.t0 < drops.dt) drop(drops, f.x, f.z, 1.2 + (f.sc || 1) * 0.6, -0.42); // shot, wreckage and divers striking the water
+  const sea = s ? roughOf(weatherNow(s)) : 1;
   const halfView = Math.atan(Math.tan(0.525) * (innerWidth / innerHeight)) + 0.12; // half the horizontal field of view, plus a margin
   for (const sec of sectors.values()) if (Math.max(Math.abs(sec.sx - sectorOf(cam.x)), Math.abs(sec.sz - sectorOf(cam.z))) <= R && sectorSeen(sec, halfView)) objects.push(...sec.objs);
   if (s) {
@@ -289,7 +290,8 @@ function render(t) {
   const L = lightAt(s ? hourAt(s.t, s.dayOff) : 12), inside = s && s.mode === 'foot' && sectorIslands(s.seed, sectorOf(cam.x), sectorOf(cam.z)).some((i) => islandTown(i).buildings.some((b) => b.door && Math.abs(cam.x - b.x) < b.w / 2 && Math.abs(cam.z - b.z) < b.d / 2)), night = L.night * (inside ? 0.35 : 1); lastNight = night;
   const dark = (c) => c.map((v, i) => lerp(v, [0.05, 0.07, 0.16][i], night * 0.85));
   const uw = dv ? mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2).map((v, i) => lerp(v, mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1)[i], 0.45 + 0.35 * Math.min(1, -dv.y / 26)) * (1 - 0.75 * night) * (1 - 0.3 * over)) : null; // the water's colour round the diver: greener near the top, darker deep down and at night
-  renderer.draw({ sun: L.sun, night, dusk: L.dusk, under: !!dv,
+  stepSpray(spray, drops.dt, t);
+  renderer.draw({ ripples: drops, spray, sun: L.sun, night, dusk: L.dusk, under: !!dv,
     cam: { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw, pitch: cam.pitch, fov: 1.05 }, t, far, extent: R * SECTOR * 1.3 + 200, objects, bb: BB, wake: ribbons, calm: calmZ,
     pal: { cold, over, rough, density: dv ? 0.048 : (2.4 / (R * SECTOR * 0.8 + 300)) * haze, fog: dv ? uw : dark(dull(mix([0.62, 0.78, 0.9], [0.82, 0.9, 0.96], 0))), deep: dark(shade(mix([0.02, 0.2, 0.32], [0.04, 0.17, 0.27], 1))), shal: dark(shade(mix([0.1, 0.5, 0.55], [0.3, 0.62, 0.72], 2))), aurora: s && s.realm === 'asgard' ? 0.75 * Math.max(0, 1 - over * 1.6) : 0 },
   });
