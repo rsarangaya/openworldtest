@@ -160,10 +160,11 @@ fn slope(p:vec2f,dist:f32)->vec2f{
   if(dist<60.){let q=p*1.7+vec2f(T*.5,T*.31);let o=vn(q);s+=vec2f(vn(q+vec2f(.2,0.))-o,vn(q+vec2f(0.,.2))-o)*.4*(1.-dist/60.);}
   return s;}
 // the surface from above: the deep showing through, the sky mirrored by Fresnel, the sun's glitter, foam on the crests
-fn seaAbove(rd:vec3f,dist:f32)->vec3f{
+fn seaAbove(rd:vec3f,dist:f32,haze:vec3f)->vec3f{
   let p=g.cam.xyz+rd*dist;let cm=rise(p.xz);let T=g.up.w;
   let sw=cm*vec2f(swell(p.xz+vec2f(3.,0.),T)-swell(p.xz-vec2f(3.,0.),T),swell(p.xz+vec2f(0.,3.),T)-swell(p.xz-vec2f(0.,3.),T))/6.;
-  let s=slope(p.xz,dist)+sw*3.;var n=normalize(vec3f(-s.x,1.,-s.y));let v=-rd;
+  let s=slope(p.xz,dist*(1.+.14/max(-rd.y,.007)))+sw*3.; // seen almost edge on, the small waves must go sooner or they sparkle
+  var n=normalize(vec3f(-s.x,1.,-s.y));let v=-rd;
   if(dot(n,v)<.04){n=normalize(n+v*(.04-dot(n,v)));}
   let cosv=max(dot(n,v),0.);let fr=.02+.7*pow(1.-cosv,5.);var r=reflect(rd,n);r.y=abs(r.y);
   let refl=lin(skyCol(r,0.))*vec3f(.5,.62,.74);let sun=normalize(g.sun.xyz);
@@ -174,7 +175,7 @@ fn seaAbove(rd:vec3f,dist:f32)->vec3f{
   let crest=clamp(.5+cm*swell(p.xz,T)*.15,0.,1.);
   let foam=smoothstep(.93,1.05,crest+(vn(p.xz*.9+T*.2)-.5)*.3)*(1.-smoothstep(90.,260.,dist));
   c=mix(c,vec3f(.94,.97,1.)*(1.-.6*g.dn.x),foam*.7);
-  return mix(c,g.fogC.rgb,clamp(1.-exp(-dist*g.fogC.w),0.,1.));}
+  return mix(c,haze,clamp(1.-exp(-dist*g.fogC.w),0.,1.));}
 // the surface from below: the sky through Snell's window, a mirror of the deep around it
 fn seaBelow(rd:vec3f,dist:f32)->vec3f{
   let p=g.cam.xyz+rd*dist;let s=slope(p.xz,dist);var n=-normalize(vec3f(-s.x,1.,-s.y));let v=-rd;
@@ -199,6 +200,20 @@ fn shafts(rd:vec3f,far:f32,px:vec2f)->vec3f{
 
 @vertex fn vsP(@builtin(vertex_index)i:u32)->@builtin(position) vec4f{let x=f32((i<<1u)&2u);let y=f32(i&2u);return vec4f(x*2.-1.,y*2.-1.,0.,1.);}
 fn zl(d:f32)->f32{let n=pu.prm.z;let f=pu.prm.w;return f*n/(f-d*(f-n));}
+// where this ray meets the swell, worked out here and not read from the coarse pixel-art depth, so the water has no stair steps
+fn seaHit(rd:vec3f,seen:f32)->f32{
+  if(abs(rd.y)<.004){return seen;}
+  var d=-g.cam.y/rd.y;if(d<0.){return seen;}
+  d=min(d,3000.);let flat=d;
+  let lift=rise(g.cam.xz+rd.xz*d); // how calm it is there changes slowly: once is enough
+  for(var i=0;i<3;i++){let next=(lift*swell(g.cam.xz+rd.xz*d,g.up.w)-g.cam.y)/rd.y;d=mix(d,clamp(next,.3,3000.),.65);}
+  d=mix(flat,d,smoothstep(.02,.09,abs(rd.y))); // almost edge on the search cannot settle: a flat sea there, or it sparkles
+  return d;}
+// the depth of the scene between its coarse texels, where they belong to one surface: for the light that lies on things under water
+fn zSmooth(uv:vec2f,sz:vec2i,z0:f32)->f32{
+  let q=uv*vec2f(sz)-.5;let b=vec2i(floor(q));let k=fract(q);var z=array<f32,4>();
+  for(var i=0;i<4;i++){z[i]=zl(textureLoad(tD,clamp(b+vec2i(i&1,i>>1),vec2i(0),sz-vec2i(1)),0));if(abs(z[i]-z0)>z0*.12){return z0;}}
+  return mix(mix(z[0],z[1],k.x),mix(z[2],z[3],k.x),k.y);}
 fn isWater(a:f32)->bool{return a>.2&&a<.3;}
 @fragment fn fsP(@builtin(position)p:vec4f)->@location(0)vec4f{
   let uv=p.xy/vec2f(pu.pal[${t}].y,pu.pal[${t}].z);let sz=vec2i(textureDimensions(tC));
@@ -218,11 +233,11 @@ fn isWater(a:f32)->bool{return a>.2&&a<.3;}
   let dist=z0/max(dot(rd,g.fwd.xyz),.05);
   if(edge){c=pu.pal[0].rgb;}
   else if(!water&&!open&&(pu.prm.x<.5||pu.prm.x>1.5)){c=textureLoad(tL,vec3i(vec3u(clamp(c,vec3f(0.),vec3f(1.))*255.+.5)>>vec3u(2u)),0).rgb;}
-  if(!under){if(water&&!edge){c=seaAbove(rd,dist);}return vec4f(c,1.);}
+  if(!under){if(water&&!edge){var haze=g.fogC.rgb;if(pu.prm.x<.5){haze=textureLoad(tL,vec3i(vec3u(clamp(haze,vec3f(0.),vec3f(1.))*255.+.5)>>vec3u(2u)),0).rgb;}c=seaAbove(rd,seaHit(rd,dist),haze);}return vec4f(c,1.);}
   var far=dist;
   if(open){c=tone(waterCol(rd));far=40.;}
-  else if(water&&!edge){c=tone(seaBelow(rd,dist));}
-  else{let w=g.cam.xyz+rd*dist;let Tr=exp(-KVIEW*dist);
+  else if(water&&!edge){far=seaHit(rd,dist);c=tone(seaBelow(rd,far));}
+  else{far=zSmooth(uv,sz,z0)/max(dot(rd,g.fwd.xyz),.05);let w=g.cam.xyz+rd*far;let Tr=exp(-KVIEW*far);
     var own=lin(c);if(w.y<0.){own*=mix(vec3f(1.),downLight(-w.y),.25)*caustic(w)*1.35;}
     c=tone(own*Tr+waterCol(rd)*(1.-Tr));}
   c=1.-(1.-c)*(1.-shafts(rd,far,p.xy));

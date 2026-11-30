@@ -1245,3 +1245,8 @@ Olympus's monster (`rules/cyclops.js`, about 75 lines; rumour wording via the se
 - Cost on the user's machine (3438x1319 window): sea 120 to 109 fps, diving 120 to 86 fps.
 - Tested: 266 tests pass (new `test/reef.test.mjs`). Chrome: sea by day and night, a shoreline, a Terra wreck dive. Not seen: dives in the other three worlds, the kraken den, storms, a slower computer.
 - Not done: ripples that react to hulls and swimmers, reflections of ships and shores, the demo's swimming feel. The diver can swim through rocks.
+
+## Round 141 (2026-11-30): clean water (asked by the user: the water as in ?look=soft, all else unchanged)
+- The water's distance is now worked out from the ray against the swell, not read from the 270-line pixel-art depth, which had made blocky stair steps. Floor light under water is smoothed the same way. The haze meets the sky in the sky's own colour; the smallest waves drop out near the horizon so it does not sparkle. Everything else keeps the normal pixel-art look.
+- Frame rate, same session, 3438x1263 window: sea 83 to 70-75 fps, diving 69 to 65.
+- Tested: 266 tests pass; Chrome: sea and a wreck dive. A little speckle can remain right at the horizon.
